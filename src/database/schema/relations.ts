@@ -1,0 +1,168 @@
+import { relations } from "drizzle-orm";
+import { calendarConnections } from "./calendar-connections";
+import { calendarEventLinks } from "./calendar-event-links";
+import { clubMemberships } from "./club-memberships";
+import { clubs } from "./clubs";
+import { eventResources } from "./event-resources";
+import { eventTags } from "./event-tags";
+import { events } from "./events";
+import { feedFetchCheckpoints } from "./feed-fetch-checkpoints";
+import { feedFetchRuns } from "./feed-fetch-runs";
+import { tags } from "./tags";
+import { userClubSubscriptions } from "./user-club-subscriptions";
+import { users } from "./users";
+
+export const usersRelations = relations(users, ({ many }) => ({
+  createdClubs: many(clubs, { relationName: "clubs_created_by" }),
+  verifiedClubs: many(clubs, { relationName: "clubs_verified_by" }),
+  clubMemberships: many(clubMemberships),
+  membershipsGranted: many(clubMemberships, {
+    relationName: "club_memberships_granted_by",
+  }),
+  createdEvents: many(events, { relationName: "events_created_by" }),
+  addedEventResources: many(eventResources),
+  clubSubscriptions: many(userClubSubscriptions),
+  calendarConnections: many(calendarConnections),
+  createdFeedCheckpoints: many(feedFetchCheckpoints),
+  createdTags: many(tags),
+}));
+
+export const clubsRelations = relations(clubs, ({ one, many }) => ({
+  createdBy: one(users, {
+    fields: [clubs.createdBy],
+    references: [users.id],
+    relationName: "clubs_created_by",
+  }),
+  verifiedBy: one(users, {
+    fields: [clubs.verifiedBy],
+    references: [users.id],
+    relationName: "clubs_verified_by",
+  }),
+  memberships: many(clubMemberships),
+  events: many(events),
+  subscriptions: many(userClubSubscriptions),
+  feedFetchRuns: many(feedFetchRuns),
+}));
+
+export const clubMembershipsRelations = relations(
+  clubMemberships,
+  ({ one }) => ({
+    club: one(clubs, {
+      fields: [clubMemberships.clubId],
+      references: [clubs.id],
+    }),
+    user: one(users, {
+      fields: [clubMemberships.userId],
+      references: [users.id],
+    }),
+    grantedByUser: one(users, {
+      fields: [clubMemberships.grantedBy],
+      references: [users.id],
+      relationName: "club_memberships_granted_by",
+    }),
+  }),
+);
+
+export const tagsRelations = relations(tags, ({ one, many }) => ({
+  createdBy: one(users, {
+    fields: [tags.createdBy],
+    references: [users.id],
+  }),
+  eventTags: many(eventTags),
+}));
+
+export const eventsRelations = relations(events, ({ one, many }) => ({
+  club: one(clubs, {
+    fields: [events.clubId],
+    references: [clubs.id],
+  }),
+  createdBy: one(users, {
+    fields: [events.createdBy],
+    references: [users.id],
+    relationName: "events_created_by",
+  }),
+  eventTags: many(eventTags),
+  resources: many(eventResources),
+  calendarLinks: many(calendarEventLinks),
+}));
+
+export const eventTagsRelations = relations(eventTags, ({ one }) => ({
+  event: one(events, {
+    fields: [eventTags.eventId],
+    references: [events.id],
+  }),
+  tag: one(tags, {
+    fields: [eventTags.tagId],
+    references: [tags.id],
+  }),
+}));
+
+export const eventResourcesRelations = relations(
+  eventResources,
+  ({ one }) => ({
+    event: one(events, {
+      fields: [eventResources.eventId],
+      references: [events.id],
+    }),
+    addedBy: one(users, {
+      fields: [eventResources.addedBy],
+      references: [users.id],
+    }),
+  }),
+);
+
+export const userClubSubscriptionsRelations = relations(
+  userClubSubscriptions,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userClubSubscriptions.userId],
+      references: [users.id],
+    }),
+    club: one(clubs, {
+      fields: [userClubSubscriptions.clubId],
+      references: [clubs.id],
+    }),
+  }),
+);
+
+export const calendarConnectionsRelations = relations(
+  calendarConnections,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [calendarConnections.userId],
+      references: [users.id],
+    }),
+    eventLinks: many(calendarEventLinks),
+  }),
+);
+
+export const calendarEventLinksRelations = relations(
+  calendarEventLinks,
+  ({ one }) => ({
+    connection: one(calendarConnections, {
+      fields: [calendarEventLinks.connectionId],
+      references: [calendarConnections.id],
+    }),
+    event: one(events, {
+      fields: [calendarEventLinks.eventId],
+      references: [events.id],
+    }),
+  }),
+);
+
+export const feedFetchCheckpointsRelations = relations(
+  feedFetchCheckpoints,
+  ({ one }) => ({
+    createdBy: one(users, {
+      fields: [feedFetchCheckpoints.createdBy],
+      references: [users.id],
+    }),
+  }),
+);
+
+export const feedFetchRunsRelations = relations(feedFetchRuns, ({ one }) => ({
+  club: one(clubs, {
+    fields: [feedFetchRuns.clubId],
+    references: [clubs.id],
+  }),
+}));
