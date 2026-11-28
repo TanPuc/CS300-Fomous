@@ -1,0 +1,29 @@
+import "dotenv/config";
+import { afterAll, beforeEach } from "vitest";
+import { closeDb, getPool } from "../client";
+
+const TABLES = [
+  "calendar_event_links",
+  "calendar_connections",
+  "event_resources",
+  "event_tags",
+  "events",
+  "club_memberships",
+  "user_club_subscriptions",
+  "feed_fetch_runs",
+  "feed_fetch_checkpoints",
+  "tags",
+  "clubs",
+  "users",
+];
+
+beforeEach(async () => {
+  // Constant table list, no user input. CASCADE covers any future join tables.
+  await getPool().query(
+    `TRUNCATE TABLE ${TABLES.join(", ")} RESTART IDENTITY CASCADE`,
+  );
+});
+
+afterAll(async () => {
+  await closeDb();
+});
