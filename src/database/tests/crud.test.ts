@@ -275,7 +275,7 @@ describe("repository CRUD", () => {
       createdBy: organizer.id,
     });
     await createEventTag({ eventId: upcoming.id, tagId: tag.id });
-    expect((await listEvents({ tagId: tag.id })).items).toHaveLength(1);
+    expect((await listEvents({ tagIds: [tag.id] })).items).toHaveLength(1);
 
     const page = await listEvents({ page: 2, limit: 2, sortBy: "startAt" });
     expect(page).toMatchObject({ total: 4, page: 2, limit: 2, totalPages: 2 });

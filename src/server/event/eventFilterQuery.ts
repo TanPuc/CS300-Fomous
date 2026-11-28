@@ -3,7 +3,7 @@ import { stringify } from "querystring";
 
 export interface EventFilterQuery {
     tags?: string[],
-    keyword?: string
+    keyword?: string,
 }
 
 export function parseEventFilters(searchParams: URLSearchParams) : EventFilterQuery {

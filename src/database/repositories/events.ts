@@ -8,6 +8,7 @@ import {
   gt,
   gte,
   ilike,
+  inArray,
   isNull,
   lte,
   or,
@@ -46,7 +47,7 @@ export interface EventListFilters {
   createdBy?: string;
   publicationStatus?: Event["publicationStatus"];
   lifecycle?: EventLifecycleFilter;
-  tagId?: string;
+  tagIds?: string[];
   startsAfter?: Date;
   startsBefore?: Date;
   includeDeleted?: boolean;
@@ -153,7 +154,7 @@ export async function listEvents(
   } else if (input.lifecycle === "archived") {
     conditions.push(lte(events.endAt, now));
   }
-  if (input.tagId) {
+  if (input.tagIds) {
     conditions.push(
       exists(
         db
@@ -162,8 +163,12 @@ export async function listEvents(
           .where(
             and(
               eq(eventTags.eventId, events.id),
-              eq(eventTags.tagId, input.tagId),
+              inArray(eventTags.tagId, input.tagIds),
             ),
+          )
+          .groupBy(eventTags.eventId)
+          .having(
+            sql`count(distinct ${eventTags.tagId}) = ${input.tagIds.length}`,
           ),
       ),
     );

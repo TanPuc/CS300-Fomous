@@ -74,21 +74,6 @@ export async function GET(request: NextRequest) {
 }
 
 
-export async function POST(request: Request) {
-    const users = [
-        { id: 1, name: 'Alice' },
-        { id: 2, name: 'Bob' }
-    ];
-    return Response.json(users)
-
-    return new Response(JSON.stringify(users), {
-        status: 200,
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-}
-
 // export async function POST(request) {
 //     return Response.json({
 //         message: 'User craeted '
