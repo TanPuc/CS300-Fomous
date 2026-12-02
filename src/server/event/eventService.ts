@@ -1,7 +1,9 @@
 import { EventFilterQuery } from "./eventFilterQuery";
 import { DatabaseUnAccessibleError } from "../error";
 import { error } from "console";
-import { listEvents, EventListInput, listEventTags, listEventbyMultiTags, EventMultiTagListInput } from "@/database";
+import { listEvents, EventListInput, listEventTags, listEventbyMultiTags, EventMultiTagListInput, findCalendarConnectionById, findEventById, listTags, TagListInput, Tag } from "@/database";
+import { Edu_AU_VIC_WA_NT_Arrows } from "next/font/google";
+import { Result } from "pg";
 
 export interface EventSummary {
     id: string;
@@ -12,10 +14,16 @@ export interface EventSummary {
 
 export interface EventDetail {
     id: string;
-    title: string;
-    tags: string[];
+    title: string | undefined;
+    tags: Tag[];
     
 
+}
+
+export interface TagSummary {
+    id: string;
+    name: string;
+    color: string | null;
 }
 
 export interface EventImages {
@@ -60,12 +68,25 @@ export const EventService = {
         }   
     },
 
-    async getEventDetail(filters: EventFilterQuery) :
+    async getEventDetail(id: string) :
         Promise<EventDetail>
     {   
         try {
+            const event =  await findEventById(id)
 
-            return { id: "", title: "", tags : [] }
+            const tagsInput : TagListInput = {
+                eventId: id
+            }
+
+            const tags = await listTags(tagsInput)
+
+            const result : EventDetail = {
+                id: id,
+                title: event?.title,
+                tags: tags.items
+            } 
+
+            return result  
         }
         catch (err) {
             throw new DatabaseUnAccessibleError(

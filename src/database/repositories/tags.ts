@@ -6,10 +6,12 @@ import {
   eq,
   ilike,
   or,
+  exists,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { db } from "../client";
-import { tags, type NewTag, type Tag, type TagUpdate } from "../schema";
+import { eventTags, tags, type NewTag, type Tag, type TagUpdate } from "../schema";
 import {
   buildPaginated,
   escapeLike,
@@ -23,6 +25,7 @@ export type CreateTagInput = NewTag;
 export type UpdateTagInput = TagUpdate;
 
 export interface TagListFilters {
+  eventId?: string;
   search?: string;
   isActive?: boolean;
   createdBy?: string;
@@ -66,6 +69,20 @@ export async function listTags(
   const { page, limit, offset } = normalizePagination(input);
   const conditions: SQL[] = [];
 
+  if (input.eventId) {
+    conditions.push(
+      exists(
+        db
+          .select({ one:sql`1` })
+          .from(eventTags)
+          .where(
+            and(
+              eq(eventTags.eventId, input.eventId)
+            )
+          )
+      ),
+    );
+  }
   if (input.search) {
     const pattern = `%${escapeLike(input.search)}%`;
     conditions.push(
@@ -101,6 +118,7 @@ export async function listTags(
 
   return buildPaginated(items, totalRow?.value ?? 0, page, limit);
 }
+
 
 export async function updateTag(
   id: string,
