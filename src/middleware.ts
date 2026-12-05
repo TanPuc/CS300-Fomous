@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "./lib/auth0";
 
 export async function middleware(request: NextRequest) {
+  // Public hero visual used on the login and registration screens.
+  if (request.nextUrl.pathname === "/bn2-1.jpg") {
+    return NextResponse.next();
+  }
+
   const authRes = await auth0.middleware(request);
 
   // Authentication routes — let the Auth0 middleware handle it.
@@ -10,7 +15,12 @@ export async function middleware(request: NextRequest) {
   }
 
   // Homepage is public so the login button is reachable.
-  if (request.nextUrl.pathname === "/") {
+  if (
+    request.nextUrl.pathname === "/" ||
+    request.nextUrl.pathname === "/register" ||
+    request.nextUrl.pathname === "/events" ||
+    request.nextUrl.pathname.startsWith("/events/")
+  ) {
     return authRes;
   }
 
