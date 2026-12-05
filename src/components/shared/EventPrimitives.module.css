@@ -1,0 +1,59 @@
+.statusBadge,
+.tagChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid #d3d7dd;
+  border-radius: 999px;
+  background: #eceef1;
+  color: #343a41;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.labelShape {
+  min-height: 24px;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 10px;
+  background: #e4e8fb;
+  color: #2b38a0;
+}
+
+.upcoming {
+  border: 0;
+  border-radius: 4px;
+  background: #e4e8fb;
+  color: #2b38a0;
+}
+
+.happening {
+  border-color: #a6d3cd;
+  background: #e2f2ef;
+  color: #0f766e;
+}
+
+.past {
+  border-color: #d3d7dd;
+  background: #eceef1;
+  color: #454c55;
+}
+
+.neutral {
+  font-weight: 600;
+}
+
+.tagChip {
+  min-height: 26px;
+  font-weight: 600;
+}
+
+.drl {
+  border-color: #b45309;
+  background: #b45309;
+  color: #fff;
+}

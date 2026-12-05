@@ -1,0 +1,53 @@
+.footer {
+  border-top: 1px solid #e6e8ec;
+  background: #fff;
+  color: #5b626b;
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 1280px;
+  min-height: 72px;
+  margin: 0 auto;
+  padding: 16px 32px;
+  font-size: 13px;
+}
+
+.inner p {
+  margin: 0;
+}
+
+.brand {
+  color: #1f2328;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+
+.brand span {
+  color: #003f88;
+}
+
+.preview {
+  margin-left: auto;
+  color: #66707a;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .inner {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .preview {
+    width: 100%;
+    margin-left: 0;
+  }
+}

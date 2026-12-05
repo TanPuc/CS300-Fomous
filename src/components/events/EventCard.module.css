@@ -1,0 +1,154 @@
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d8dce2;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f2328;
+  transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.card:hover {
+  border-color: #aeb4bd;
+  box-shadow: 0 3px 12px rgb(31 35 40 / 9%);
+}
+
+.stretchedLink {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.stretchedLink:focus-visible {
+  outline: 3px solid #9bbce0;
+  outline-offset: -3px;
+}
+
+.banner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 150px;
+  flex: 0 0 150px;
+  background: #d4d7dc;
+  color: #454c55;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px 14px;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  color: #1f2328;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.date,
+.location {
+  margin: 0;
+  color: #5b626b;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.hostRow {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.clubMark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  background: #d4d7dc;
+  color: #5b626b;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.clubName {
+  min-width: 0;
+  overflow: hidden;
+  color: #1f2328;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.register {
+  min-height: 40px;
+  margin-left: auto;
+  padding: 8px 14px;
+  border: 1px solid #003f88;
+  border-radius: 8px;
+  background: #003f88;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.register:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+@media (max-width: 420px) {
+  .banner {
+    height: 170px;
+    flex-basis: 170px;
+  }
+
+  .content {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition-duration: 0.01ms;
+  }
+}
