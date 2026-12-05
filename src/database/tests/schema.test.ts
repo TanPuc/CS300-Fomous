@@ -1,0 +1,303 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { getPool } from "../client";
+import {
+  cancelEvent,
+  createClub,
+  createClubMembership,
+  createEvent,
+  createEventResource,
+  createEventTag,
+  createFeedFetchRun,
+  createTag,
+  hardDeleteClub,
+  hardDeleteEvent,
+  hardDeleteTag,
+  hardDeleteUser,
+  publishEvent,
+  softDeleteClub,
+  softDeleteEvent,
+  updateClubMembership,
+  updateEvent,
+  updateFeedFetchRun,
+  updateTag,
+} from "../repositories";
+import {
+  createAdmin,
+  createDraftEvent,
+  createOrganizer,
+  createOrganizerWithClub,
+  createStudent,
+  createVerifiedClub,
+  expectDatabaseError,
+} from "./helpers";
+
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
+
+describe("migrations and schema", () => {
+  it("creates all required extensions, enums, and tables", async () => {
+    const extensions = await getPool().query<{ extname: string }>(
+      "select extname from pg_extension",
+    );
+    expect(extensions.rows.map((row) => row.extname)).toEqual(
+      expect.arrayContaining(["pgcrypto", "citext", "pg_trgm"]),
+    );
+
+    const tables = await getPool().query<{ table_name: string }>(
+      `select table_name from information_schema.tables
+       where table_schema = 'public' and table_type = 'BASE TABLE'
+       order by table_name`,
+    );
+    expect(tables.rows.map((row) => row.table_name)).toEqual([
+      "calendar_connections",
+      "calendar_event_links",
+      "club_memberships",
+      "clubs",
+      "event_resources",
+      "event_tags",
+      "events",
+      "feed_fetch_checkpoints",
+      "feed_fetch_runs",
+      "tags",
+      "user_club_subscriptions",
+      "users",
+    ]);
+
+    const enums = await getPool().query<{ typname: string }>(
+      `select typname from pg_type
+       where typtype = 'e' and typnamespace = 'public'::regnamespace
+       order by typname`,
+    );
+    expect(enums.rows.map((row) => row.typname)).toEqual([
+      "calendar_provider",
+      "calendar_sync_status",
+      "club_status",
+      "event_lifecycle_status",
+      "event_publication_status",
+      "event_resource_type",
+      "feed_run_status",
+      "user_role",
+    ]);
+  });
+
+  it("enforces foreign keys and citext uniqueness", async () => {
+    const admin = await createAdmin();
+
+    await expectDatabaseError(
+      createClub({
+        name: "Broken Club",
+        slug: "broken-club",
+        createdBy: randomUUID(),
+      }),
+      "23503",
+    );
+
+    await expectDatabaseError(
+      createAdmin({ email: "ADMIN@TEST.LOCAL", fullName: "Duplicate Admin" }),
+      "23505",
+    );
+
+    const club = await createClub({
+      name: "Pending Club",
+      slug: "pending-club",
+      createdBy: admin.id,
+    });
+    await createClubMembership({ clubId: club.id, userId: admin.id });
+    await expectDatabaseError(
+      createClubMembership({ clubId: club.id, userId: admin.id }),
+      "23505",
+    );
+  });
+
+  it("enforces partial unique slugs and soft-delete visibility", async () => {
+    const admin = await createAdmin();
+    const first = await createClub({
+      name: "First",
+      slug: "same-slug",
+      createdBy: admin.id,
+    });
+
+    await expectDatabaseError(
+      createClub({ name: "Duplicate", slug: "same-slug", createdBy: admin.id }),
+      "23505",
+    );
+
+    await softDeleteClub(first.id);
+    const second = await createClub({
+      name: "Second",
+      slug: "same-slug",
+      createdBy: admin.id,
+    });
+    expect(second.id).not.toBe(first.id);
+
+    await expectDatabaseError(
+      createClub({ name: "Third", slug: "same-slug", createdBy: admin.id }),
+      "23505",
+    );
+  });
+
+  it("enforces membership role, event creator, and publication rules", async () => {
+    const admin = await createAdmin();
+    const student = await createStudent();
+    const organizer = await createOrganizer();
+    const club = await createVerifiedClub(admin.id, admin.id);
+
+    await expectDatabaseError(
+      createClubMembership({ clubId: club.id, userId: student.id }),
+      "23514",
+    );
+
+    await expectDatabaseError(
+      createDraftEvent(club.id, organizer.id),
+      "23514",
+    );
+
+    const pendingClub = await createClub({
+      name: "Pending",
+      slug: "pending",
+      createdBy: admin.id,
+    });
+    const adminDraft = await createDraftEvent(pendingClub.id, admin.id);
+    await expectDatabaseError(publishEvent(adminDraft.id), "23514");
+    await expectDatabaseError(cancelEvent(adminDraft.id), "23514");
+
+    const published = await createEvent({
+      slug: "publishable",
+      title: "Publishable",
+      clubId: club.id,
+      createdBy: admin.id,
+      startAt: inDays(2),
+      endAt: inDays(3),
+      publicationStatus: "published",
+    });
+    expect(published.publishedAt).not.toBeNull();
+
+    const cancelled = await cancelEvent(published.id);
+    expect(cancelled?.cancelledAt).not.toBeNull();
+    await expectDatabaseError(
+      updateEvent(published.id, { publicationStatus: "draft" }),
+      "23514",
+    );
+  });
+
+  it("enforces schedule, deadline, and tag format checks", async () => {
+    const { organizer, club } = await createOrganizerWithClub();
+
+    await expectDatabaseError(
+      createDraftEvent(club.id, organizer.id, {
+        startAt: inDays(2),
+        endAt: inDays(1),
+      }),
+      "23514",
+    );
+    await expectDatabaseError(
+      createDraftEvent(club.id, organizer.id, {
+        startAt: inDays(2),
+        endAt: inDays(3),
+        registrationDeadline: inDays(4),
+      }),
+      "23514",
+    );
+    await expectDatabaseError(
+      createTag({
+        name: "Bad Color",
+        slug: "bad-color",
+        color: "blue",
+        createdBy: organizer.id,
+      }),
+      "23514",
+    );
+  });
+
+  it("protects published, past, and recap-bearing events from hard delete", async () => {
+    const { organizer, club } = await createOrganizerWithClub();
+
+    const published = await createEvent({
+      slug: "published-event",
+      title: "Published",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: inDays(5),
+      endAt: inDays(6),
+      publicationStatus: "published",
+    });
+    await expectDatabaseError(hardDeleteEvent(published.id), "23514");
+    expect(await softDeleteEvent(published.id)).not.toBeNull();
+
+    const withRecap = await createDraftEvent(club.id, organizer.id);
+    const resource = await createEventResource({
+      eventId: withRecap.id,
+      resourceType: "recap",
+      title: "Recap",
+      url: "https://example.com/recap",
+    });
+    await expectDatabaseError(hardDeleteEvent(withRecap.id), "23514");
+
+    const pool = getPool();
+    await pool.query("delete from event_resources where id = $1", [
+      resource.id,
+    ]);
+    expect(await hardDeleteEvent(withRecap.id)).not.toBeNull();
+
+    const past = await createEvent({
+      slug: "past-draft",
+      title: "Past Draft",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: inDays(-5),
+      endAt: inDays(-4),
+    });
+    await expectDatabaseError(hardDeleteEvent(past.id), "23514");
+  });
+
+  it("enforces tag restrictions and cascade behavior", async () => {
+    const { organizer, club } = await createOrganizerWithClub();
+    const tag = await createTag({
+      name: "Applied Tag",
+      slug: "applied-tag",
+      createdBy: organizer.id,
+    });
+    const event = await createDraftEvent(club.id, organizer.id);
+    await createEventTag({ eventId: event.id, tagId: tag.id });
+
+    await expectDatabaseError(
+      updateTag(tag.id, { slug: "renamed-tag" }),
+      "23514",
+    );
+    expect((await updateTag(tag.id, { name: "Renamed Tag" }))?.name).toBe(
+      "Renamed Tag",
+    );
+    await expectDatabaseError(hardDeleteTag(tag.id), "23503");
+
+    expect(await hardDeleteEvent(event.id)).not.toBeNull();
+    expect(await hardDeleteTag(tag.id)).not.toBeNull();
+  });
+
+  it("enforces delete restrictions, feed checks, and timestamps", async () => {
+    const { admin, organizer, club, membership } =
+      await createOrganizerWithClub();
+    const event = await createDraftEvent(club.id, organizer.id);
+
+    await expectDatabaseError(hardDeleteClub(club.id), "23503");
+    await expectDatabaseError(hardDeleteUser(organizer.id), "23503");
+
+    const run = await createFeedFetchRun({ clubId: club.id });
+    await expectDatabaseError(
+      updateFeedFetchRun(run.id, {
+        startedAt: new Date(),
+        finishedAt: new Date(Date.now() - 60_000),
+      }),
+      "23514",
+    );
+
+    const updated = await updateClubMembership(membership.id, {
+      grantedBy: admin.id,
+    });
+    expect(updated?.grantedBy).toBe(admin.id);
+    expect(updated!.updatedAt.getTime()).toBeGreaterThanOrEqual(
+      membership.updatedAt.getTime(),
+    );
+
+    expect(await hardDeleteEvent(event.id)).not.toBeNull();
+  });
+});

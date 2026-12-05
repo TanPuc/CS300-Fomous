@@ -6,23 +6,38 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:up": "docker compose -f src/database/docker-compose.yml up -d --wait",
+    "db:down": "docker compose -f src/database/docker-compose.yml down",
+    "db:reset": "docker compose -f src/database/docker-compose.yml down -v && pnpm db:up && pnpm db:migrate",
+    "db:generate": "drizzle-kit generate --config=src/database/drizzle.config.ts",
+    "db:migrate": "tsx src/database/migrate.ts",
+    "db:seed": "tsx src/database/seed/seed.ts",
+    "db:test": "vitest run --config src/database/vitest.config.mts"
   },
   "dependencies": {
+    "bcryptjs": "3.0.3",
+    "dotenv": "18.0.10",
+    "drizzle-orm": "0.45.4",
     "@auth0/nextjs-auth0": "^4.33.0",
     "next": "16.4.3",
+    "pg": "8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "tsx": "4.23.15",
+    "typescript": "^5",
+    "vitest": "5.1.0"
   },
   "packageManager": "pnpm@10.33.0"
 }
