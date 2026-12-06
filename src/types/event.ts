@@ -1,8 +1,2 @@
-export type Event ={
-    id: number,
-    title: string,
-    description: string,
-    date : Date,
-    location: string, 
-    tag: 
-}
+export * from "@/lib/events/types";
+export type { EventSummaryDto as Event } from "@/lib/events/types";

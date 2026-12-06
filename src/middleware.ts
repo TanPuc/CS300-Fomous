@@ -2,39 +2,57 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "./lib/auth0";
 
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
   // Public hero visual used on the login and registration screens.
-  if (request.nextUrl.pathname === "/bn2-1.jpg") {
+  if (pathname === "/bn2-1.jpg") {
+    return NextResponse.next();
+  }
+
+  // Public read-only event API endpoints (always return JSON, never HTML redirects).
+  if (
+    (pathname === "/api/events" || pathname.startsWith("/api/events/")) &&
+    (request.method === "GET" || request.method === "OPTIONS")
+  ) {
     return NextResponse.next();
   }
 
   const authRes = await auth0.middleware(request);
 
   // Authentication routes — let the Auth0 middleware handle it.
-  if (request.nextUrl.pathname.startsWith("/auth")) {
+  if (pathname.startsWith("/auth")) {
     return authRes;
   }
 
-  // Homepage is public so the login button is reachable.
+  // Public pages.
   if (
-    request.nextUrl.pathname === "/" ||
-    request.nextUrl.pathname === "/register" ||
-    request.nextUrl.pathname === "/events" ||
-    request.nextUrl.pathname.startsWith("/events/")
+    pathname === "/" ||
+    pathname === "/register" ||
+    pathname === "/events" ||
+    pathname.startsWith("/events/")
   ) {
     return authRes;
   }
 
-// or, if we later have more of different paths
-//   const publicPaths = ["/", "/about"];
-//   if (publicPaths.includes(request.nextUrl.pathname)) return authRes; 
-
-  const { origin } = new URL(request.url);
   const session = await auth0.getSession(request);
 
-  // User does not have a session — redirect to login.
   if (!session) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Authentication required.",
+          },
+        },
+        { status: 401 },
+      );
+    }
+
+    const { origin } = new URL(request.url);
     return NextResponse.redirect(`${origin}/auth/login`);
   }
+
   return authRes;
 }
 

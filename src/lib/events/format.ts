@@ -1,0 +1,174 @@
+import type { EventLifecycle, EventSummaryDto } from "./types";
+
+export const EVENT_TIMEZONE = "Asia/Ho_Chi_Minh";
+
+const shortDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: EVENT_TIMEZONE,
+  weekday: "short",
+  day: "2-digit",
+  month: "short",
+});
+
+const fullDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: EVENT_TIMEZONE,
+  weekday: "short",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+const timeFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: EVENT_TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const dayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: EVENT_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function parseDate(iso: string): Date {
+  return new Date(iso);
+}
+
+export function formatEventDateLabel(iso: string): string {
+  const date = parseDate(iso);
+  if (Number.isNaN(date.getTime())) return "Date TBA";
+  return shortDateFormatter.format(date).replace(",", "");
+}
+
+export function formatEventDateFull(iso: string): string {
+  const date = parseDate(iso);
+  if (Number.isNaN(date.getTime())) return "Date TBA";
+  return fullDateFormatter.format(date).replace(",", "");
+}
+
+export function formatEventTimeRange(startIso: string, endIso: string): string {
+  const start = parseDate(startIso);
+  const end = parseDate(endIso);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return "Time TBA";
+  }
+
+  const startTime = timeFormatter.format(start);
+  const endTime = timeFormatter.format(end);
+
+  if (dayKeyFormatter.format(start) === dayKeyFormatter.format(end)) {
+    return `${startTime}–${endTime}`;
+  }
+
+  return `${startTime} – ${formatEventDateLabel(endIso)} ${endTime}`;
+}
+
+export function formatEventDateTimeFull(iso: string): string {
+  const date = parseDate(iso);
+  if (Number.isNaN(date.getTime())) return "TBA";
+  return `${formatEventDateFull(iso)} · ${timeFormatter.format(date)} (GMT+7)`;
+}
+
+export function formatLocationSummary(
+  event: Pick<EventSummaryDto, "locationName" | "meetingUrl">,
+): string {
+  if (event.locationName) return event.locationName;
+  if (event.meetingUrl) return "Online · Meeting link";
+  return "Location TBA";
+}
+
+export function getLifecycleLabel(lifecycle: EventLifecycle): string {
+  switch (lifecycle) {
+    case "upcoming":
+      return "Upcoming";
+    case "happening_now":
+      return "Happening Now";
+    case "archived":
+      return "Past";
+  }
+}
+
+export function getLifecycleTone(
+  lifecycle: EventLifecycle,
+): "upcoming" | "happening" | "past" {
+  switch (lifecycle) {
+    case "upcoming":
+      return "upcoming";
+    case "happening_now":
+      return "happening";
+    case "archived":
+      return "past";
+  }
+}
+
+export function getClubInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "FC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export function isRegistrationOpen(
+  event: Pick<
+    EventSummaryDto,
+    "registrationUrl" | "registrationDeadline" | "publicationStatus" | "lifecycle"
+  >,
+  now: Date = new Date(),
+): boolean {
+  if (!event.registrationUrl) return false;
+  if (event.publicationStatus !== "published") return false;
+  if (event.lifecycle === "archived") return false;
+  if (event.registrationDeadline) {
+    const deadline = new Date(event.registrationDeadline);
+    if (!Number.isNaN(deadline.getTime()) && now > deadline) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function toGoogleCalendarTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+export function buildGoogleCalendarUrl(
+  event: Pick<
+    EventSummaryDto,
+    | "title"
+    | "description"
+    | "startAt"
+    | "endAt"
+    | "locationName"
+    | "locationAddress"
+    | "meetingUrl"
+  >,
+): string {
+  const start = toGoogleCalendarTimestamp(event.startAt);
+  const end = toGoogleCalendarTimestamp(event.endAt);
+  const locationParts = [
+    event.locationName,
+    event.locationAddress,
+    event.meetingUrl,
+  ].filter(Boolean);
+
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: event.title,
+    dates: `${start}/${end}`,
+  });
+
+  if (event.description) {
+    params.set("details", event.description);
+  }
+  if (locationParts.length > 0) {
+    params.set("location", locationParts.join(" · "));
+  }
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}

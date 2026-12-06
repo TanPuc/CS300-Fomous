@@ -4,9 +4,10 @@ import {
   count,
   desc,
   eq,
-  ilike,
-  or,
   exists,
+  ilike,
+  inArray,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -73,13 +74,14 @@ export async function listTags(
     conditions.push(
       exists(
         db
-          .select({ one:sql`1` })
+          .select({ one: sql`1` })
           .from(eventTags)
           .where(
             and(
-              eq(eventTags.eventId, input.eventId)
-            )
-          )
+              eq(eventTags.eventId, input.eventId),
+              eq(eventTags.tagId, tags.id),
+            ),
+          ),
       ),
     );
   }
@@ -119,6 +121,36 @@ export async function listTags(
   return buildPaginated(items, totalRow?.value ?? 0, page, limit);
 }
 
+
+export async function listTagsByEventIds(
+  eventIds: string[],
+): Promise<Map<string, Tag[]>> {
+  const result = new Map<string, Tag[]>();
+  if (eventIds.length === 0) {
+    return result;
+  }
+
+  const rows = await db
+    .select({
+      eventId: eventTags.eventId,
+      tag: tags,
+    })
+    .from(eventTags)
+    .innerJoin(tags, eq(eventTags.tagId, tags.id))
+    .where(inArray(eventTags.eventId, eventIds))
+    .orderBy(asc(tags.name));
+
+  for (const row of rows) {
+    const existing = result.get(row.eventId);
+    if (existing) {
+      existing.push(row.tag);
+    } else {
+      result.set(row.eventId, [row.tag]);
+    }
+  }
+
+  return result;
+}
 
 export async function updateTag(
   id: string,
