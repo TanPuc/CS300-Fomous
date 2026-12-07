@@ -25,6 +25,7 @@ async function EventsFeedLoader({ searchParams }: EventsPageProps) {
 
   return (
     <EventGrid
+      key={`${initialSearch}|${initialClub}|${initialTag}`}
       initialSearch={initialSearch}
       initialClub={initialClub}
       initialTag={initialTag}
@@ -34,7 +35,7 @@ async function EventsFeedLoader({ searchParams }: EventsPageProps) {
 
 export default function EventsPage({ searchParams }: EventsPageProps) {
   return (
-    <Suspense fallback={<EventGrid />}>
+    <Suspense fallback={<EventGrid key="fallback" />}>
       <EventsFeedLoader searchParams={searchParams} />
     </Suspense>
   );

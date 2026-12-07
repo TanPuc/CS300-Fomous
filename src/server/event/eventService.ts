@@ -5,6 +5,7 @@ import {
   findEventBySlug,
   getEventLifecycleStatus,
   listClubs,
+  listCalendarEvents,
   listEventResources,
   listEvents,
   listOverlappingEvents,
@@ -137,6 +138,12 @@ function mapSort(sort: EventFilterQuery["sort"]): {
 }
 
 export const EventService = {
+  async getCalendarWindow(startAt: Date, endAt: Date) {
+    const rows = await listCalendarEvents(startAt, endAt);
+    const summaries = await enrichEvents(rows.map(row => row.event));
+    return summaries.map((event, i) => ({ ...event, overlaps: rows[i].overlaps }));
+  },
+
   async listPublicEvents(filters: EventFilterQuery): Promise<EventsListResponse> {
     try {
       const tagIds: string[] = [];

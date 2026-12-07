@@ -4,8 +4,8 @@ import { auth0 } from "./lib/auth0";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Public hero visual used on the login and registration screens.
-  if (pathname === "/bn2-1.jpg") {
+  // Assets shared by the public discovery, calendar, and account pages.
+  if (pathname === "/bn2-1.jpg" || pathname.startsWith("/fonts/") || pathname.startsWith("/fomous-icons/")) {
     return NextResponse.next();
   }
 
@@ -28,6 +28,7 @@ export async function middleware(request: NextRequest) {
   if (
     pathname === "/" ||
     pathname === "/register" ||
+    pathname === "/calendar" ||
     pathname === "/events" ||
     pathname.startsWith("/events/")
   ) {

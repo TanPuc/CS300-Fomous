@@ -7,6 +7,7 @@ import type {
   EventSortOption,
   EventsListResponse,
 } from "@/lib/events/types";
+import type { CalendarEvent, CalendarView } from "@/lib/events/calendar";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
   /\/+$/,
@@ -111,6 +112,12 @@ export function fetchEventFilters(
   signal?: AbortSignal,
 ): Promise<EventFiltersResponse> {
   return requestJson<EventFiltersResponse>("/api/events/filters", signal);
+}
+
+export function fetchCalendar(date: string, view: CalendarView, signal: AbortSignal) {
+  return requestJson<{ data: CalendarEvent[] }>(
+    "/api/events/calendar?" + new URLSearchParams({ date, view }), signal,
+  );
 }
 
 export function fetchEventDetail(

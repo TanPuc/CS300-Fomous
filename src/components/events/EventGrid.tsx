@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useEventFilters } from "@/hooks/useEventFilters";
 import { useEvents } from "@/hooks/useEvents";
 import type { EventSortOption } from "@/lib/events/types";
@@ -92,13 +93,9 @@ export default function EventGrid({
               <span className={styles.viewActive} aria-current="page">
                 Grid
               </span>
-              <span
-                className={styles.viewUnavailable}
-                aria-disabled="true"
-                title="Calendar view is coming later."
-              >
+              <Link className={styles.viewLink} href="/calendar">
                 Calendar
-              </span>
+              </Link>
             </div>
             <label className={styles.sortControl}>
               <span>Sort</span>

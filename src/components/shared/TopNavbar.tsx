@@ -6,11 +6,13 @@ import styles from "./TopNavbar.module.css";
 import FomousWordmark from "./FomousWordmark";
 
 type TopNavbarProps = {
+  calendar?: boolean;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
 };
 
 export default function TopNavbar({
+  calendar = false,
   searchValue,
   onSearchChange,
 }: TopNavbarProps) {
@@ -24,16 +26,12 @@ export default function TopNavbar({
           <Link className={styles.brand} href="/events" aria-label="Fomous event feed">
             <FomousWordmark />
           </Link>
-          <Link className={styles.currentLink} href="/events" aria-current="page">
+          <Link className={calendar ? styles.navLink : styles.currentLink} href="/events" aria-current={calendar ? undefined : "page"}>
             Feed
           </Link>
-          <span
-            className={styles.unavailableLink}
-            aria-disabled="true"
-            title="Calendar view is coming later."
-          >
+          <Link className={calendar ? styles.currentLink : styles.navLink} href="/calendar" aria-current={calendar ? "page" : undefined}>
             Calendar
-          </span>
+          </Link>
           <span
             className={styles.unavailableLink}
             aria-disabled="true"
@@ -44,7 +42,8 @@ export default function TopNavbar({
         </nav>
 
         <div className={styles.actions}>
-          <form className={styles.search} action="/events" method="get" role="search">
+          <form className={styles.search} action={calendar ? "/calendar" : "/events"} method="get" role="search"
+            onSubmit={calendar ? (event) => event.preventDefault() : undefined}>
             <span className={styles.searchIcon} aria-hidden="true" />
             <input
               type="search"

@@ -47,6 +47,7 @@
   color: #003f88;
 }
 
+.navLink,
 .currentLink,
 .unavailableLink {
   display: inline-flex;

@@ -5,6 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "test:e2e": "cypress run",
+    "test:e2e:open": "cypress open",
+    "test:e2e:grid": "cypress run --spec \"tests/cypress/e2e/event-grid/*.cy.ts\"",
+    "test:e2e:calendar": "next build --webpack && node tests/cypress/run-calendar.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test",
@@ -17,10 +21,10 @@
     "db:test": "vitest run --config src/database/vitest.config.mts"
   },
   "dependencies": {
+    "@auth0/nextjs-auth0": "^4.33.0",
     "bcryptjs": "3.0.3",
     "dotenv": "18.0.10",
     "drizzle-orm": "0.45.4",
-    "@auth0/nextjs-auth0": "^4.33.0",
     "next": "16.4.6",
     "pg": "8.23.1",
     "react": "19.3.0",
@@ -32,6 +36,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "cypress": "16.5.0",
     "drizzle-kit": "0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
@@ -40,5 +45,12 @@
     "typescript": "^5",
     "vitest": "5.1.0"
   },
-  "packageManager": "pnpm@10.33.0"
+  "packageManager": "pnpm@10.33.0",
+  "allowScripts": {
+    "cypress@16.5.0": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "unrs-resolver": true
+  }
 }

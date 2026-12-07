@@ -18,6 +18,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db } from "../client";
+import { alias } from "drizzle-orm/pg-core";
 import {
   clubs,
   eventTags,
@@ -280,9 +281,7 @@ export interface OverlappingEventsInput {
   publicationStatus?: Event["publicationStatus"];
 }
 
-export async function listOverlappingEvents(
-  input: OverlappingEventsInput,
-): Promise<Event[]> {
+function overlappingEventConditions(input: OverlappingEventsInput) {
   const conditions: SQL[] = [
     isNull(events.deletedAt),
     lt(events.startAt, input.endAt),
@@ -295,12 +294,28 @@ export async function listOverlappingEvents(
   if (input.publicationStatus) {
     conditions.push(eq(events.publicationStatus, input.publicationStatus));
   }
+  return and(...conditions);
+}
 
+export async function listOverlappingEvents(input: OverlappingEventsInput): Promise<Event[]> {
   return db
     .select()
     .from(events)
-    .where(and(...conditions))
+    .where(overlappingEventConditions(input))
     .orderBy(asc(events.startAt));
+}
+
+export async function listCalendarEvents(startAt: Date, endAt: Date) {
+  const other = alias(events, "other_event");
+  const conflict = db.select({ one: sql`1` }).from(other).where(and(
+    ne(other.id, events.id), eq(other.publicationStatus, "published"), isNull(other.deletedAt),
+    lt(other.startAt, events.endAt), gt(other.endAt, events.startAt),
+  ));
+  // Qualify both sides of the correlated subquery, including the outer
+  // table's columns when Drizzle builds the inner SELECT.
+  return db.select({ event: events, overlaps: exists(conflict).mapWith(Boolean) })
+    .from(events).where(overlappingEventConditions({ startAt, endAt, publicationStatus: "published" }))
+    .orderBy(asc(events.startAt), asc(events.id));
 }
 
 export async function updateEvent(
