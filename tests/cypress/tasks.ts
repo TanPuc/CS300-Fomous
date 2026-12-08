@@ -1,3 +1,4 @@
+import { generateSessionCookie } from "@auth0/nextjs-auth0/testing";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import pg from "pg";
@@ -894,4 +895,134 @@ export async function ensureEventGridFixtures(): Promise<null> {
     client.release();
     await pool.end();
   }
+}
+
+export async function ensureProfileFixtures(): Promise<Record<string, string>> {
+  const secret = process.env.AUTH0_SECRET;
+  if (!secret) {
+    throw new Error(
+      "AUTH0_SECRET is not set. Configure .env.local or .env before running profile Cypress tests.",
+    );
+  }
+
+  const student = {
+    sub: "auth0|profile-student",
+    email: "profile-student@example.test",
+    name: "Auth0 Name",
+    email_verified: true,
+  };
+  const organizer = {
+    sub: "auth0|profile-organizer",
+    email: "profile-organizer@example.test",
+    name: "Other Account",
+    email_verified: true,
+  };
+
+  const fixtureEmails = [
+    student.email,
+    organizer.email,
+    "profile-linked@example.test",
+    "profile-admin@example.test",
+    "profile-inactive@example.test",
+    "profile-new@example.test",
+    "unverified@example.test",
+  ];
+  const fixtureSubjects = [
+    student.sub,
+    organizer.sub,
+    "auth0|linked",
+    "auth0|inactive",
+    "auth0|new-student",
+    "auth0|unverified",
+    "auth0|conflict",
+    "auth0|admin",
+  ];
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    await client.query(
+      `DELETE FROM users
+       WHERE email = ANY($1::text[])
+          OR auth0_subject = ANY($2::text[])`,
+      [fixtureEmails, fixtureSubjects],
+    );
+
+    await client.query(
+      `INSERT INTO users (email, full_name, role, auth0_subject, is_active) VALUES
+       ($1, 'Saved Student Name', 'student', null, true),
+       ($2, 'Other Account', 'club_organizer', $3, true),
+       ('profile-linked@example.test', 'Linked Student', 'student', 'auth0|linked', true),
+       ('profile-admin@example.test', 'Administrator', 'platform_admin', null, true),
+       ('profile-inactive@example.test', 'Inactive Student', 'student', 'auth0|inactive', false)`,
+      [student.email, organizer.email, organizer.sub],
+    );
+
+    await client.query("UPDATE users SET faculty = $2 WHERE email = $1", [
+      student.email,
+      "Information Technology",
+    ]);
+
+    await client.query(
+      `INSERT INTO calendar_connections (user_id, provider_account_id, account_email, access_token, token_expires_at)
+       SELECT id, 'google-fixture', 'calendar@example.test', 'private-calendar-token', now() + interval '1 hour'
+       FROM users WHERE email = $1`,
+      [organizer.email],
+    );
+
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+
+  const identities = {
+    student,
+    organizer,
+    provision: {
+      ...student,
+      sub: "auth0|new-student",
+      email: "profile-new@example.test",
+      name: "New Student",
+    },
+    unverified: {
+      ...student,
+      sub: "auth0|unverified",
+      email: "unverified@example.test",
+      email_verified: false,
+    },
+    conflict: {
+      ...student,
+      email: "profile-linked@example.test",
+      sub: "auth0|conflict",
+    },
+    admin: {
+      ...student,
+      sub: "auth0|admin",
+      email: "profile-admin@example.test",
+    },
+    inactive: {
+      ...student,
+      sub: "auth0|inactive",
+      email: "profile-inactive@example.test",
+    },
+  };
+  const tokenSet = {
+    accessToken: "profile-fixture",
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+  };
+
+  return Object.fromEntries(
+    await Promise.all(
+      Object.entries(identities).map(async ([key, user]) => [
+        key,
+        await generateSessionCookie({ user, tokenSet }, { secret }),
+      ]),
+    ),
+  );
 }

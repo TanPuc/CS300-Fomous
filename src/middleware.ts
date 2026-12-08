@@ -17,6 +17,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // The avatar handler reads the session without rolling it on image requests.
+  if (pathname === "/api/profile/avatar" && request.method === "GET") {
+    return NextResponse.next();
+  }
+
   const authRes = await auth0.middleware(request);
 
   // Authentication routes — let the Auth0 middleware handle it.
@@ -51,6 +56,9 @@ export async function middleware(request: NextRequest) {
     }
 
     const { origin } = new URL(request.url);
+    if (pathname === "/profile") {
+      return NextResponse.redirect(new URL("/auth/login?returnTo=%2Fprofile", origin));
+    }
     return NextResponse.redirect(`${origin}/auth/login`);
   }
 
