@@ -10,7 +10,7 @@ export default function SiteFooter() {
           <FomousWordmark />
         </Link>
         <p>Campus Event Hub for HCMUS</p>
-        <span className={styles.preview}>Event data preview</span>
+        <span className={styles.preview}>HCMUS Campus Events</span>
       </div>
     </footer>
   );

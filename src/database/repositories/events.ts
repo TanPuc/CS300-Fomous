@@ -8,16 +8,22 @@ import {
   gt,
   gte,
   ilike,
+  inArray,
   isNull,
+  lt,
   lte,
+  ne,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
 import { db } from "../client";
+import { alias } from "drizzle-orm/pg-core";
 import {
+  clubs,
   eventTags,
   events,
+  tags,
   type Event,
   type EventLifecycleStatus,
   type EventUpdate,
@@ -43,10 +49,13 @@ export type EventLifecycleFilter =
 export interface EventListFilters {
   search?: string;
   clubId?: string;
+  clubSlug?: string;
   createdBy?: string;
   publicationStatus?: Event["publicationStatus"];
   lifecycle?: EventLifecycleFilter;
-  tagId?: string;
+  tagIds?: string[];
+  tagSlugs?: string[];
+  excludeId?: string;
   startsAfter?: Date;
   startsBefore?: Date;
   includeDeleted?: boolean;
@@ -134,14 +143,59 @@ export async function listEvents(
         ilike(events.title, pattern),
         ilike(events.slug, pattern),
         ilike(events.description, pattern),
+        ilike(events.locationName, pattern),
+        ilike(events.locationAddress, pattern),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(clubs)
+            .where(
+              and(
+                eq(clubs.id, events.clubId),
+                isNull(clubs.deletedAt),
+                ilike(clubs.name, pattern),
+              ),
+            ),
+        ),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(eventTags)
+            .innerJoin(tags, eq(eventTags.tagId, tags.id))
+            .where(
+              and(
+                eq(eventTags.eventId, events.id),
+                ilike(tags.name, pattern),
+              ),
+            ),
+        ),
       ) as SQL,
     );
   }
   if (input.clubId) {
     conditions.push(eq(events.clubId, input.clubId));
   }
+  if (input.clubSlug) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(clubs)
+          .where(
+            and(
+              eq(clubs.id, events.clubId),
+              eq(clubs.slug, input.clubSlug),
+              isNull(clubs.deletedAt),
+            ),
+          ),
+      ),
+    );
+  }
   if (input.createdBy) {
     conditions.push(eq(events.createdBy, input.createdBy));
+  }
+  if (input.excludeId) {
+    conditions.push(ne(events.id, input.excludeId));
   }
   if (input.publicationStatus) {
     conditions.push(eq(events.publicationStatus, input.publicationStatus));
@@ -153,7 +207,8 @@ export async function listEvents(
   } else if (input.lifecycle === "archived") {
     conditions.push(lte(events.endAt, now));
   }
-  if (input.tagId) {
+  if (input.tagIds && input.tagIds.length > 0) {
+    const uniqueTagIds = Array.from(new Set(input.tagIds));
     conditions.push(
       exists(
         db
@@ -162,8 +217,33 @@ export async function listEvents(
           .where(
             and(
               eq(eventTags.eventId, events.id),
-              eq(eventTags.tagId, input.tagId),
+              inArray(eventTags.tagId, uniqueTagIds),
             ),
+          )
+          .groupBy(eventTags.eventId)
+          .having(
+            sql`count(distinct ${eventTags.tagId}) = ${uniqueTagIds.length}`,
+          ),
+      ),
+    );
+  }
+  if (input.tagSlugs && input.tagSlugs.length > 0) {
+    const uniqueTagSlugs = Array.from(new Set(input.tagSlugs));
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(eventTags)
+          .innerJoin(tags, eq(eventTags.tagId, tags.id))
+          .where(
+            and(
+              eq(eventTags.eventId, events.id),
+              inArray(tags.slug, uniqueTagSlugs),
+            ),
+          )
+          .groupBy(eventTags.eventId)
+          .having(
+            sql`count(distinct ${eventTags.tagId}) = ${uniqueTagSlugs.length}`,
           ),
       ),
     );
@@ -192,6 +272,50 @@ export async function listEvents(
   ]);
 
   return buildPaginated(items, totalRow?.value ?? 0, page, limit);
+}
+
+export interface OverlappingEventsInput {
+  startAt: Date;
+  endAt: Date;
+  excludeEventId?: string;
+  publicationStatus?: Event["publicationStatus"];
+}
+
+function overlappingEventConditions(input: OverlappingEventsInput) {
+  const conditions: SQL[] = [
+    isNull(events.deletedAt),
+    lt(events.startAt, input.endAt),
+    gt(events.endAt, input.startAt),
+  ];
+
+  if (input.excludeEventId) {
+    conditions.push(ne(events.id, input.excludeEventId));
+  }
+  if (input.publicationStatus) {
+    conditions.push(eq(events.publicationStatus, input.publicationStatus));
+  }
+  return and(...conditions);
+}
+
+export async function listOverlappingEvents(input: OverlappingEventsInput): Promise<Event[]> {
+  return db
+    .select()
+    .from(events)
+    .where(overlappingEventConditions(input))
+    .orderBy(asc(events.startAt));
+}
+
+export async function listCalendarEvents(startAt: Date, endAt: Date) {
+  const other = alias(events, "other_event");
+  const conflict = db.select({ one: sql`1` }).from(other).where(and(
+    ne(other.id, events.id), eq(other.publicationStatus, "published"), isNull(other.deletedAt),
+    lt(other.startAt, events.endAt), gt(other.endAt, events.startAt),
+  ));
+  // Qualify both sides of the correlated subquery, including the outer
+  // table's columns when Drizzle builds the inner SELECT.
+  return db.select({ event: events, overlaps: exists(conflict).mapWith(Boolean) })
+    .from(events).where(overlappingEventConditions({ startAt, endAt, publicationStatus: "published" }))
+    .orderBy(asc(events.startAt), asc(events.id));
 }
 
 export async function updateEvent(
