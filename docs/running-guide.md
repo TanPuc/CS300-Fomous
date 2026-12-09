@@ -221,6 +221,16 @@ Or run a single calendar spec through the harness after `pnpm exec next build --
 node tests/cypress/run-calendar.mjs --spec tests/cypress/e2e/event-calendar/entry.cy.ts
 ```
 
+### Isolated Profile Tests
+
+Start Docker and leave port `3229` free, then run the profile tests from the repository root.
+
+```bash
+pnpm test:e2e:profile
+```
+
+The runner builds the app, applies migrations to a disposable PostgreSQL database, and uses Auth0 SDK test sessions to exercise profile editing and account access. For manual testing, run `pnpm db:migrate` against your local database and open `/profile` using your configured Auth0 sign-in.
+
 ### Component Testing
 
 `cypress.config.ts` also configures Cypress Component Testing (`next` + `webpack`). Launch it with:

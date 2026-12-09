@@ -7,14 +7,20 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import cypress from "cypress";
 import { seedCalendar } from "./seed-calendar.mjs";
+import { seedProfile, profileSessions } from "./seed-profile.mjs";
 
 // Each invocation owns a new container and its randomized host port.
-const name = "fomous-calendar-" + randomUUID();
+const profileRun = process.argv.includes("--profile");
+const suite = profileRun ? "profile" : "calendar";
+const name = `fomous-${suite}-${randomUUID()}`;
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", windowsHide: true }).trim();
-const port = 3000;
+const port = profileRun ? 3229 : 3000;
 const baseUrl = `http://localhost:${port}`;
 const password = randomUUID();
+const authSecret =
+  randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+const profileSpec = "tests/cypress/e2e/profile/*.cy.ts";
 let server;
 let created = false;
 try {
@@ -50,7 +56,7 @@ try {
     await migrate(drizzle(pool), {
       migrationsFolder: "src/database/migrations",
     });
-    await seedCalendar(pool);
+    await (profileRun ? seedProfile(pool) : seedCalendar(pool));
   } finally {
     await pool.end();
   }
@@ -75,33 +81,44 @@ try {
         AUTH0_DOMAIN: "calendar.example.test",
         AUTH0_CLIENT_ID: "calendar-test",
         AUTH0_CLIENT_SECRET: "calendar-test",
-        AUTH0_SECRET: "0123456789abcdef".repeat(4),
+        AUTH0_SECRET: authSecret,
       },
     },
   );
   for (let i = 0; ; i++) {
     if (server.exitCode !== null)
-      throw new Error("Calendar test server exited.");
+      throw new Error(`${suite} test server exited.`);
     const ready = await fetch(
-      baseUrl + "/api/events/calendar?date=2026-12-07&view=day",
+      baseUrl +
+        (profileRun
+          ? "/profile"
+          : "/api/events/calendar?date=2026-12-07&view=day"),
+      { redirect: "manual" },
     ).catch(() => null);
     if (
-      ready?.ok &&
-      (await ready.json()).data.some((event) => event.slug === "robot-lab")
+      profileRun
+        ? ready?.status === 307
+        : ready?.ok &&
+          (await ready.json()).data.some((event) => event.slug === "robot-lab")
     )
       break;
-    if (i >= 80)
-      throw new Error("Calendar test server did not return the seeded events.");
+    if (i >= 80) throw new Error(`${suite} test server did not become ready.`);
     await delay(500);
   }
   process.env.DATABASE_URL = databaseUrl;
+  process.env.AUTH0_SECRET = authSecret;
   const specFlag = process.argv.indexOf("--spec");
   const result = await cypress.run({
-    config: { baseUrl },
+    config: { baseUrl, ...(profileRun && { specPattern: profileSpec }) },
+    ...(profileRun && {
+      env: { profileSessions: await profileSessions(authSecret) },
+    }),
     spec:
       specFlag >= 0
         ? process.argv[specFlag + 1]
-        : "tests/cypress/e2e/event-calendar/*.cy.ts",
+        : profileRun
+          ? profileSpec
+          : "tests/cypress/e2e/event-calendar/*.cy.ts",
   });
   process.exitCode = result.status === "failed" || result.totalFailed ? 1 : 0;
 } finally {

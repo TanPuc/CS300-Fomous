@@ -8,16 +8,12 @@ import {
   isNotNull,
   isNull,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { db } from "../client";
 import { hashPassword, verifyPassword } from "../auth/password";
-import {
-  users,
-  type NewUser,
-  type SafeUser,
-  type UserRole,
-} from "../schema";
+import { users, type NewUser, type SafeUser, type UserRole } from "../schema";
 import {
   buildPaginated,
   escapeLike,
@@ -40,13 +36,100 @@ const safeUserColumns = {
   updatedAt: users.updatedAt,
 } as const;
 
-export type CreateUserInput = Omit<NewUser, "passwordHash"> & {
+export type CreateUserInput = Omit<
+  NewUser,
+  "passwordHash" | "auth0Subject" | "studentId" | "faculty" | "profileAvatar"
+> & {
   /**
    * Plaintext password hashed inside this repository. Omit for SSO-only
    * accounts, or pass null explicitly.
    */
   password?: string | null;
 };
+
+const profileColumns = {
+  id: users.id,
+  email: users.email,
+  fullName: users.fullName,
+  studentId: users.studentId,
+  faculty: users.faculty,
+  role: users.role,
+  active: users.isActive,
+  hasAvatar: sql<boolean>`${users.profileAvatar} is not null`,
+} as const;
+
+export type ProfileChanges = {
+  fullName: string;
+  studentId: string | null;
+  faculty?: string | null;
+  profileAvatar?: Buffer;
+};
+
+export async function findProfileBySubject(subject: string) {
+  const [profile] = await db
+    .select(profileColumns)
+    .from(users)
+    .where(eq(users.auth0Subject, subject));
+  return profile ?? null;
+}
+
+export async function bindStudentProfile(input: {
+  subject: string;
+  email: string;
+  fullName: string;
+}) {
+  // An email conflict can bind only one active student. A concurrent insert
+  // under the same subject is handled by the final read.
+  try {
+    await db
+      .insert(users)
+      .values({
+        auth0Subject: input.subject,
+        email: input.email,
+        fullName: input.fullName,
+        emailVerifiedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: users.email,
+        set: { auth0Subject: input.subject },
+        setWhere: and(
+          isNull(users.auth0Subject),
+          eq(users.isActive, true),
+          eq(users.role, "student"),
+        ),
+      });
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : null;
+    if (
+      !cause ||
+      typeof cause !== "object" ||
+      !("constraint" in cause) ||
+      cause.constraint !== "users_auth0_subject_unique"
+    )
+      throw error;
+  }
+  return findProfileBySubject(input.subject);
+}
+
+export async function updateOwnProfile(
+  subject: string,
+  changes: ProfileChanges,
+) {
+  const [updated] = await db
+    .update(users)
+    .set(changes)
+    .where(and(eq(users.auth0Subject, subject), eq(users.isActive, true)))
+    .returning(profileColumns);
+  return updated ?? null;
+}
+
+export async function findOwnProfileAvatar(subject: string) {
+  const [row] = await db
+    .select({ image: users.profileAvatar })
+    .from(users)
+    .where(and(eq(users.auth0Subject, subject), eq(users.isActive, true)));
+  return row?.image ?? null;
+}
 
 export type UpdateUserInput = Partial<
   Omit<CreateUserInput, "id" | "createdAt" | "updatedAt">
@@ -144,10 +227,7 @@ export async function listUsers(
   if (input.search) {
     const pattern = `%${escapeLike(input.search)}%`;
     conditions.push(
-      or(
-        ilike(users.fullName, pattern),
-        ilike(users.email, pattern),
-      ) as SQL,
+      or(ilike(users.fullName, pattern), ilike(users.email, pattern)) as SQL,
     );
   }
   if (input.role) {

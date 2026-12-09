@@ -2,6 +2,7 @@ import { defineConfig } from "cypress";
 import {
   ensureCalendarFixtures,
   ensureEventGridFixtures,
+  ensureProfileFixtures,
 } from "./tests/cypress/tasks";
 
 export default defineConfig({
@@ -13,6 +14,7 @@ export default defineConfig({
       on("task", {
         ensureCalendarFixtures,
         ensureEventGridFixtures,
+        ensureProfileFixtures,
       });
     },
   },
