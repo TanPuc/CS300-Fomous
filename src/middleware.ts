@@ -33,6 +33,9 @@ export async function middleware(request: NextRequest) {
 
   // User does not have a session — redirect to login.
   if (!session) {
+    if (request.nextUrl.pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.redirect(`${origin}/auth/login`);
   }
   return authRes;

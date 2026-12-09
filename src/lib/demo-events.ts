@@ -231,3 +231,25 @@ export const demoEvents: DemoEvent[] = [
 export function getDemoEvent(slug: string) {
   return demoEvents.find((event) => event.slug === slug);
 }
+
+export function getDemoEventStartIso(event: DemoEvent): string {
+  const match = event.timeLabel.match(/(\d{2}):(\d{2})/);
+  const hh = match?.[1] ?? "09";
+  const mm = match?.[2] ?? "00";
+  return `${event.dateISO}T${hh}:${mm}:00+07:00`;
+}
+
+export function getDemoEventEndIso(event: DemoEvent): string {
+  const matches = [...event.timeLabel.matchAll(/(\d{2}):(\d{2})/g)];
+  if (matches.length >= 2) {
+    const end = matches[1];
+    return `${event.dateISO}T${end[1]}:${end[2]}:00+07:00`;
+  }
+  const start = matches[0];
+  if (start) {
+    const hour = String(Math.min(23, Number(start[1]) + 1)).padStart(2, "0");
+    return `${event.dateISO}T${hour}:${start[2]}:00+07:00`;
+  }
+  // All day fallback
+  return `${event.dateISO}T17:00:00+07:00`;
+}

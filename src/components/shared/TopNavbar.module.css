@@ -48,6 +48,7 @@
 }
 
 .currentLink,
+.link,
 .unavailableLink {
   display: inline-flex;
   align-items: center;
@@ -68,7 +69,12 @@
   font-weight: 600;
 }
 
+.link:hover {
+  color: #1f2328;
+}
+
 .currentLink:focus-visible,
+.link:focus-visible,
 .brand:focus-visible,
 .avatar:focus-visible {
   outline: 3px solid #9bbce0;
@@ -244,6 +250,7 @@
   }
 
   .currentLink,
+  .link,
   .unavailableLink {
     font-size: 13px;
   }
@@ -251,7 +258,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .search,
-  .currentLink {
+  .currentLink,
+  .link {
     transition-duration: 0.01ms;
   }
 }

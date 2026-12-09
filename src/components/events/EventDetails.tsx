@@ -1,15 +1,21 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import type { DemoEvent } from "@/lib/demo-events";
+import { getDemoEventEndIso, getDemoEventStartIso } from "@/lib/demo-events";
+import type { EventDetails as RegistrationEventDetails } from "@/types/registration";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import EventCard from "./EventCard";
+import EventRegistrationSection from "../registration/EventRegistrationSection";
 import styles from "./EventDetails.module.css";
 
 type EventDetailsProps = {
   event: DemoEvent;
   relatedEvents: DemoEvent[];
+  isAuthenticated?: boolean;
+  hasGoogleCalendarLinked?: boolean;
+  initialIsRegistered?: boolean;
 };
 
 const statusLabels = {
@@ -18,8 +24,33 @@ const statusLabels = {
   past: "Past",
 };
 
-export default function EventDetails({ event, relatedEvents }: EventDetailsProps) {
+function toRegistrationEvent(event: DemoEvent): RegistrationEventDetails {
+  return {
+    id: event.slug, // demo fallback; real DB wiring should pass the UUID id
+    slug: event.slug,
+    title: event.title,
+    dateDisplay: event.dateLabel,
+    timeDisplay: event.timeLabel,
+    startIso: getDemoEventStartIso(event),
+    endIso: getDemoEventEndIso(event),
+    location: event.location,
+    tags: event.tags.map((tag) => ({
+      label: tag,
+      variant: tag === "DRL" ? "highlight" : "default",
+    })),
+    conflict: null,
+  };
+}
+
+export default function EventDetails({
+  event,
+  relatedEvents,
+  isAuthenticated = false,
+  hasGoogleCalendarLinked = false,
+  initialIsRegistered = false,
+}: EventDetailsProps) {
   const statusTone = event.status === "happening" ? "happening" : event.status;
+  const registrationEvent = toRegistrationEvent(event);
 
   return (
     <div className={styles.page}>
@@ -27,7 +58,7 @@ export default function EventDetails({ event, relatedEvents }: EventDetailsProps
 
       <main className={styles.main}>
         <Link className={styles.backLink} href="/events">
-          ‹ Back to feed
+          ← Back to feed
         </Link>
 
         <div className={styles.banner} aria-label="Event banner placeholder">
@@ -45,7 +76,7 @@ export default function EventDetails({ event, relatedEvents }: EventDetailsProps
           </div>
           <h1 id="event-title">{event.title}</h1>
           <p className={styles.previewNote}>
-            Preview event · Details will be replaced with live event information when it is available.
+            Preview event — Details will be replaced with live event information when it is available.
           </p>
         </section>
 
@@ -54,14 +85,14 @@ export default function EventDetails({ event, relatedEvents }: EventDetailsProps
             <section className={styles.contentPanel} aria-labelledby="about-title">
               <h2 id="about-title">About this event</h2>
               <p className={styles.placeholderCopy}>
-                The organizer’s event description will appear here when event information is connected.
+                The organizer&apos;s event description will appear here when event information is connected.
               </p>
             </section>
 
             <section className={styles.contentPanel} aria-labelledby="agenda-title">
               <h2 id="agenda-title">Agenda</h2>
               <p className={styles.placeholderCopy}>
-                The organizer’s schedule has not been added yet.
+                The organizer&apos;s schedule has not been added yet.
               </p>
             </section>
 
@@ -93,17 +124,17 @@ export default function EventDetails({ event, relatedEvents }: EventDetailsProps
                 </div>
                 <div>
                   <dt>Registration</dt>
-                  <dd>Registration details are not connected yet.</dd>
+                  <dd>Register to save your spot and optionally sync to Google Calendar.</dd>
                 </div>
               </dl>
-              <button className={styles.registerButton} type="button" disabled>
-                Register
-              </button>
-              <button className={styles.calendarButton} type="button" disabled>
-                Add to Google Calendar
-              </button>
+              <EventRegistrationSection
+                event={registrationEvent}
+                isAuthenticated={isAuthenticated}
+                hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+                initialIsRegistered={initialIsRegistered}
+              />
               <p className={styles.actionHint}>
-                Registration and calendar actions will be enabled when their services are available.
+                Registration is saved in Fomous. Google Calendar sync is optional.
               </p>
             </section>
 

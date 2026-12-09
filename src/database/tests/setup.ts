@@ -5,6 +5,7 @@ import { closeDb, getPool } from "../client";
 const TABLES = [
   "calendar_event_links",
   "calendar_connections",
+  "event_registrations",
   "event_resources",
   "event_tags",
   "events",

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import styles from "./TopNavbar.module.css";
 import FomousWordmark from "./FomousWordmark";
@@ -14,8 +15,12 @@ export default function TopNavbar({
   searchValue,
   onSearchChange,
 }: TopNavbarProps) {
+  const pathname = usePathname();
   const [localSearch, setLocalSearch] = useState(searchValue ?? "");
   const value = onSearchChange ? searchValue ?? "" : localSearch;
+
+  const isFeed = pathname === "/events" || pathname.startsWith("/events/");
+  const isMyEvents = pathname === "/dashboard";
 
   return (
     <header className={styles.header}>
@@ -24,7 +29,11 @@ export default function TopNavbar({
           <Link className={styles.brand} href="/events" aria-label="Fomous event feed">
             <FomousWordmark />
           </Link>
-          <Link className={styles.currentLink} href="/events" aria-current="page">
+          <Link
+            className={isFeed ? styles.currentLink : styles.link}
+            href="/events"
+            aria-current={isFeed ? "page" : undefined}
+          >
             Feed
           </Link>
           <span
@@ -34,13 +43,13 @@ export default function TopNavbar({
           >
             Calendar
           </span>
-          <span
-            className={styles.unavailableLink}
-            aria-disabled="true"
-            title="My Events will be available later."
+          <Link
+            className={isMyEvents ? styles.currentLink : styles.link}
+            href="/dashboard"
+            aria-current={isMyEvents ? "page" : undefined}
           >
             My Events
-          </span>
+          </Link>
         </nav>
 
         <div className={styles.actions}>

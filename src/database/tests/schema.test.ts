@@ -53,6 +53,7 @@ describe("migrations and schema", () => {
       "calendar_event_links",
       "club_memberships",
       "clubs",
+      "event_registrations",
       "event_resources",
       "event_tags",
       "events",

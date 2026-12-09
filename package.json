@@ -14,7 +14,7 @@
     "db:generate": "drizzle-kit generate --config=src/database/drizzle.config.ts",
     "db:migrate": "tsx src/database/migrate.ts",
     "db:seed": "tsx src/database/seed/seed.ts",
-    "db:test": "vitest run --config src/database/vitest.config.mts"
+    "db:test": "vitest run --config src/database/vitest.config.mts","test:unit": "vitest run --config vitest.unit.config.mts"
   },
   "dependencies": {
     "bcryptjs": "3.0.3",
@@ -42,3 +42,4 @@
   },
   "packageManager": "pnpm@10.33.0"
 }
+
