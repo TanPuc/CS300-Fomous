@@ -12,6 +12,7 @@ import {
 } from "@/lib/events/format";
 import { toRegistrationEvent } from "@/lib/events/registration";
 import type { EventDetailDto, EventResourceType } from "@/lib/events/types";
+import type { AppRole } from "@/lib/rbac";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
 import SiteFooter from "../shared/SiteFooter";
@@ -21,6 +22,7 @@ import EventRegistrationSection from "../registration/EventRegistrationSection";
 import styles from "./EventDetails.module.css";
 
 type EventDetailsProps = {
+  role?: AppRole;
   event: EventDetailDto;
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
@@ -38,6 +40,7 @@ const RESOURCE_LABELS: Record<EventResourceType, string> = {
 };
 
 export default function EventDetails({
+  role = "guest",
   event,
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
@@ -75,7 +78,7 @@ export default function EventDetails({
 
   return (
     <div className={styles.page}>
-      <TopNavbar />
+      <TopNavbar role={role} />
 
       <main className={styles.main}>
         <Link className={styles.backLink} href="/events">

@@ -1,50 +1,37 @@
-import { Suspense } from "react";
 import EventCalendar from "@/components/calendar/EventCalendar";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
-import { findUserByEmail } from "@/database/repositories/users";
-import { auth0 } from "@/lib/auth0";
+import { getPublicViewer } from "@/lib/current-user";
 
 export const instant = false;
 
 export const metadata = { title: "Event calendar | Fomous" };
 
-async function CalendarLoader() {
-  const session = await auth0.getSession();
-  const email = session?.user?.email;
-  const isAuthenticated = Boolean(session);
+export default async function CalendarPage() {
+  const viewer = await getPublicViewer();
+  const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let initialRegisteredEventIds: string[] = [];
 
-  if (email) {
+  if (viewer.status === "active") {
     try {
-      const dbUser = await findUserByEmail(email);
-      if (dbUser) {
-        const [connection, registeredEventIds] = await Promise.all([
-          findCalendarConnectionByUserAndProvider(dbUser.id, "google"),
-          listActiveRegisteredEventIds(dbUser.id),
-        ]);
-        hasGoogleCalendarLinked = Boolean(connection);
-        initialRegisteredEventIds = registeredEventIds;
-      }
+      const [connection, registeredIds] = await Promise.all([
+        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
+        listActiveRegisteredEventIds(viewer.user.id),
+      ]);
+      hasGoogleCalendarLinked = Boolean(connection);
+      initialRegisteredEventIds = registeredIds;
     } catch {
-      // DB unavailable: keep defaults.
+      // Public browsing remains available if account data can't be loaded.
     }
   }
 
   return (
     <EventCalendar
+      role={viewer.role}
       isAuthenticated={isAuthenticated}
       hasGoogleCalendarLinked={hasGoogleCalendarLinked}
       initialRegisteredEventIds={initialRegisteredEventIds}
     />
-  );
-}
-
-export default function CalendarPage() {
-  return (
-    <Suspense fallback={<main aria-busy="true">Loading calendar…</main>}>
-      <CalendarLoader />
-    </Suspense>
   );
 }

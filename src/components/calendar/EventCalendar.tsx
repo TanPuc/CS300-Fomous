@@ -16,6 +16,7 @@ import {
 } from "@/lib/events/calendar";
 import { toRegistrationEvent } from "@/lib/events/registration";
 import type { RegistrationStep } from "@/types/registration";
+import type { AppRole } from "@/lib/rbac";
 import TopNavbar from "../shared/TopNavbar";
 import SiteFooter from "../shared/SiteFooter";
 import { RegistrationFlowModal } from "../registration/RegistrationFlowModal";
@@ -35,12 +36,14 @@ const subscribeNoop = () => () => {};
 const readToday = () => todayKey();
 
 type EventCalendarProps = {
+  role?: AppRole;
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialRegisteredEventIds?: string[];
 };
 
 export default function EventCalendar({
+  role = "guest",
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialRegisteredEventIds = [],
@@ -213,6 +216,7 @@ export default function EventCalendar({
   return (
     <div className={styles.page}>
       <TopNavbar
+        role={role}
         calendar
         searchValue={query}
         onSearchChange={(q) => update({ q }, true)}

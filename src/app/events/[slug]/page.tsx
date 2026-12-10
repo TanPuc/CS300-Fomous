@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import EventDetails from "@/components/events/EventDetails";
-import { auth0 } from "@/lib/auth0";
-import { findUserByEmail } from "@/database/repositories/users";
+import { getPublicViewer } from "@/lib/current-user";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
 import { EventService } from "@/server/event/eventService";
@@ -40,25 +39,21 @@ async function EventDetailLoader({ params }: EventPageProps) {
     notFound();
   }
 
-  const session = await auth0.getSession();
-  const email = session?.user?.email;
-  const isAuthenticated = Boolean(session);
+  const viewer = await getPublicViewer();
+  const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let registeredEventIds: string[] = [];
 
-  if (email) {
+  if (viewer.status === "active") {
     try {
-      const dbUser = await findUserByEmail(email);
-      if (dbUser) {
-        const [connection, activeRegisteredIds] = await Promise.all([
-          findCalendarConnectionByUserAndProvider(dbUser.id, "google"),
-          listActiveRegisteredEventIds(dbUser.id),
-        ]);
-        hasGoogleCalendarLinked = Boolean(connection);
-        registeredEventIds = activeRegisteredIds;
-      }
+      const [connection, registeredIds] = await Promise.all([
+        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
+        listActiveRegisteredEventIds(viewer.user.id),
+      ]);
+      hasGoogleCalendarLinked = Boolean(connection);
+      registeredEventIds = registeredIds;
     } catch {
-      // DB unavailable: keep defaults.
+      // Public browsing remains available if account data can't be loaded.
     }
   }
 
@@ -67,6 +62,7 @@ async function EventDetailLoader({ params }: EventPageProps) {
   return (
     <EventDetails
       event={event}
+      role={viewer.role}
       isAuthenticated={isAuthenticated}
       hasGoogleCalendarLinked={hasGoogleCalendarLinked}
       initialIsRegistered={initialIsRegistered}

@@ -1,5 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { requireCurrentDbUser } from "@/lib/current-user";
+import { jsonError } from "@/server/http";
 import {
   exchangeGoogleCodeForTokens,
   fetchGoogleUserInfo,
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
 
     if (!code) throw new Error("Missing code");
 
-    const user = await requireCurrentDbUser();
+    const user = await requireCurrentDbUser(req);
     if (user.id !== state.uid) {
       throw new Error("User mismatch");
     }
@@ -77,6 +78,9 @@ export async function GET(req: NextRequest) {
     url.searchParams.set("eventId", eventId);
     return NextResponse.redirect(url);
   } catch (error) {
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return jsonError(403, "FORBIDDEN", "Your account cannot connect a calendar.");
+    }
     console.error("Google Calendar callback error:", error);
     const url = new URL(returnTo, origin);
     url.searchParams.set("calendarError", "callback_failed");

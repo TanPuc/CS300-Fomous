@@ -1,44 +1,62 @@
-﻿import { auth0 } from "@/lib/auth0";
-import { createUser, findUserByEmail } from "@/database/repositories/users";
-import type { SafeUser } from "@/database/schema";
+import { auth0 } from "@/lib/auth0";
+import type { NextRequest } from "next/server";
+import {
+  bindAuth0Profile,
+  findProfileBySubject,
+  promoteDefaultAdmin,
+} from "@/database/repositories/users";
+import { getDefaultAdminEmail } from "@/lib/rbac";
 
-export async function getCurrentDbUser(): Promise<SafeUser | null> {
-  const session = await auth0.getSession();
-  const email = session?.user?.email;
-  if (!email) return null;
-  return findUserByEmail(email);
+export type AuthContext = Awaited<ReturnType<typeof getAuthContext>>;
+
+export async function getAuthContext(request?: NextRequest) {
+  const session = request
+    ? await auth0.getSession(request)
+    : await auth0.getSession();
+  if (!session?.user.sub) return { status: "guest", role: "guest" } as const;
+
+  const identity = session.user;
+  const verifiedEmail =
+    identity.email_verified === true ? identity.email?.trim() : undefined;
+  const defaultAdmin = Boolean(
+    verifiedEmail && verifiedEmail.toLowerCase() === getDefaultAdminEmail(),
+  );
+  let user = await findProfileBySubject(identity.sub);
+
+  if (!user && verifiedEmail) {
+    user = await bindAuth0Profile({
+      subject: identity.sub,
+      email: verifiedEmail,
+      fullName:
+        identity.name?.trim().slice(0, 100) || verifiedEmail.slice(0, 100),
+      defaultAdmin,
+    });
+  } else if (
+    user?.active &&
+    user.role !== "platform_admin" &&
+    defaultAdmin &&
+    verifiedEmail &&
+    user.email.toLowerCase() === verifiedEmail.toLowerCase()
+  ) {
+    user = await promoteDefaultAdmin(identity.sub, verifiedEmail);
+  }
+
+  if (!user?.active) return { status: "denied", role: "guest" } as const;
+  return { status: "active", role: user.role, user, identity } as const;
 }
 
-export async function requireCurrentDbUser(): Promise<SafeUser> {
-  const session = await auth0.getSession();
-  const email = session?.user?.email;
-  if (!session || !email) {
-    throw new Error("UNAUTHENTICATED");
-  }
-
-  const existing = await findUserByEmail(email);
-  if (existing) return existing;
-
-  const fullName =
-    (typeof session.user.name === "string" && session.user.name.trim()) ||
-    email.split("@")[0] ||
-    "Fomous User";
-
+// Public event pages can still show their public content during a database error.
+export async function getPublicViewer() {
   try {
-    return await createUser({
-      email,
-      fullName,
-      avatarUrl:
-        typeof session.user.picture === "string" ? session.user.picture : null,
-      role: "student",
-      emailVerifiedAt: session.user.email_verified ? new Date() : null,
-      lastLoginAt: new Date(),
-      isActive: true,
-    });
+    return await getAuthContext();
   } catch {
-    // Race: another request created the user.
-    const raced = await findUserByEmail(email);
-    if (!raced) throw new Error("FAILED_TO_RESOLVE_USER");
-    return raced;
+    return { status: "denied", role: "guest" } as const;
   }
+}
+
+export async function requireCurrentDbUser(request: NextRequest) {
+  const context = await getAuthContext(request);
+  if (context.status === "guest") throw new Error("UNAUTHENTICATED");
+  if (context.status === "denied") throw new Error("FORBIDDEN");
+  return context.user;
 }

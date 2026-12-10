@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import EventGrid from "@/components/events/EventGrid";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
-import { findUserByEmail } from "@/database/repositories/users";
-import { auth0 } from "@/lib/auth0";
+import { getPublicViewer } from "@/lib/current-user";
 
 export const instant = false;
 
@@ -21,31 +19,27 @@ type EventsPageProps = {
   }>;
 };
 
-async function EventsFeedLoader({ searchParams }: EventsPageProps) {
+export default async function EventsPage({ searchParams }: EventsPageProps) {
   const { q, club, tag } = await searchParams;
   const initialSearch = typeof q === "string" ? q : "";
   const initialClub = typeof club === "string" ? club : "all";
   const initialTag = typeof tag === "string" ? tag : "all";
 
-  const session = await auth0.getSession();
-  const email = session?.user?.email;
-  const isAuthenticated = Boolean(session);
+  const viewer = await getPublicViewer();
+  const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let initialRegisteredEventIds: string[] = [];
 
-  if (email) {
+  if (viewer.status === "active") {
     try {
-      const dbUser = await findUserByEmail(email);
-      if (dbUser) {
-        const [connection, registeredEventIds] = await Promise.all([
-          findCalendarConnectionByUserAndProvider(dbUser.id, "google"),
-          listActiveRegisteredEventIds(dbUser.id),
-        ]);
-        hasGoogleCalendarLinked = Boolean(connection);
-        initialRegisteredEventIds = registeredEventIds;
-      }
+      const [connection, registeredIds] = await Promise.all([
+        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
+        listActiveRegisteredEventIds(viewer.user.id),
+      ]);
+      hasGoogleCalendarLinked = Boolean(connection);
+      initialRegisteredEventIds = registeredIds;
     } catch {
-      // DB unavailable: keep defaults.
+      // Public browsing remains available if account data can't be loaded.
     }
   }
 
@@ -55,17 +49,10 @@ async function EventsFeedLoader({ searchParams }: EventsPageProps) {
       initialSearch={initialSearch}
       initialClub={initialClub}
       initialTag={initialTag}
+      role={viewer.role}
       isAuthenticated={isAuthenticated}
       hasGoogleCalendarLinked={hasGoogleCalendarLinked}
       initialRegisteredEventIds={initialRegisteredEventIds}
     />
-  );
-}
-
-export default function EventsPage({ searchParams }: EventsPageProps) {
-  return (
-    <Suspense fallback={<EventGrid key="fallback" />}>
-      <EventsFeedLoader searchParams={searchParams} />
-    </Suspense>
   );
 }
