@@ -14,8 +14,11 @@ import {
   type CalendarEvent,
   type CalendarView,
 } from "@/lib/events/calendar";
+import { toRegistrationEvent } from "@/lib/events/registration";
+import type { RegistrationStep } from "@/types/registration";
 import TopNavbar from "../shared/TopNavbar";
 import SiteFooter from "../shared/SiteFooter";
+import { RegistrationFlowModal } from "../registration/RegistrationFlowModal";
 import CalendarGrid, { COLORS } from "./CalendarGrid";
 import styles from "./EventCalendar.module.css";
 
@@ -31,8 +34,43 @@ const readLocation = () => window.location.search;
 const subscribeNoop = () => () => {};
 const readToday = () => todayKey();
 
-export default function EventCalendar() {
+type EventCalendarProps = {
+  isAuthenticated?: boolean;
+  hasGoogleCalendarLinked?: boolean;
+  initialRegisteredEventIds?: string[];
+};
+
+export default function EventCalendar({
+  isAuthenticated = false,
+  hasGoogleCalendarLinked = false,
+  initialRegisteredEventIds = [],
+}: EventCalendarProps) {
   const initialParams = useSearchParams();
+  const [registeredEventIds, setRegisteredEventIds] = useState(
+    () => new Set(initialRegisteredEventIds),
+  );
+  const [cancellingEventId, setCancellingEventId] = useState<string | null>(
+    null,
+  );
+  const [manualModalEvent, setManualModalEvent] =
+    useState<CalendarEvent | null>(null);
+  const [oauthReturn, setOauthReturn] = useState<{
+    eventId: string;
+    step: RegistrationStep;
+    calendarLinked: boolean;
+    justConnected: boolean;
+  } | null>(() => {
+    const eventId = initialParams.get("eventId");
+    const calendarLinked = initialParams.get("calendarLinked") === "true";
+    const calendarError = initialParams.get("calendarError");
+    if (!eventId || (!calendarLinked && !calendarError)) return null;
+    return {
+      eventId,
+      step: calendarLinked ? "REMINDER" : "CONNECT_FAILED",
+      calendarLinked,
+      justConnected: calendarLinked,
+    };
+  });
   // Native history updates are synchronous. Reading that snapshot keeps the
   // controlled search field responsive while Next processes its transition.
   const location = useSyncExternalStore(subscribeToLocation, readLocation, () =>
@@ -101,6 +139,30 @@ export default function EventCalendar() {
 
   const loaded = result?.key === key;
   const events = loaded ? result.events : [];
+  const returnedModalEvent = oauthReturn
+    ? (events.find((item) => item.id === oauthReturn.eventId) ?? null)
+    : null;
+  const activeModalEvent = manualModalEvent ?? returnedModalEvent;
+  const isOauthReturnModal = !manualModalEvent && Boolean(returnedModalEvent);
+
+  async function handleUnregister(eventId: string) {
+    setCancellingEventId(eventId);
+    try {
+      const res = await fetch(
+        `/api/events/register?eventId=${encodeURIComponent(eventId)}`,
+        { method: "DELETE" },
+      );
+      if (res.ok) {
+        setRegisteredEventIds((prev) => {
+          const next = new Set(prev);
+          next.delete(eventId);
+          return next;
+        });
+      }
+    } finally {
+      setCancellingEventId(null);
+    }
+  }
   const keyword = query.trim().toLocaleLowerCase();
   const visible = events.filter((event) => {
     const tags = event.tags.map((tag) => tag.slug);
@@ -285,8 +347,44 @@ export default function EventCalendar() {
           today={today}
           view={view}
           events={visible}
+          registeredEventIds={registeredEventIds}
+          cancellingEventId={cancellingEventId}
+          onStartRegistration={(event) => setManualModalEvent(event)}
+          onUnregister={handleUnregister}
         />
       </main>
+      {activeModalEvent && (
+        <RegistrationFlowModal
+          key={`${activeModalEvent.id}-${isOauthReturnModal ? (oauthReturn?.step ?? "return") : "manual"}`}
+          isOpen
+          onClose={() => {
+            setManualModalEvent(null);
+            if (isOauthReturnModal) setOauthReturn(null);
+          }}
+          event={toRegistrationEvent(activeModalEvent)}
+          isAuthenticated={isAuthenticated}
+          hasGoogleCalendarLinked={
+            hasGoogleCalendarLinked || Boolean(oauthReturn?.calendarLinked)
+          }
+          initialStep={isOauthReturnModal ? oauthReturn?.step : undefined}
+          autoRegisterOnReturn={isOauthReturnModal}
+          justConnected={
+            isOauthReturnModal ? Boolean(oauthReturn?.justConnected) : false
+          }
+          onRegistered={() =>
+            setRegisteredEventIds((prev) =>
+              new Set(prev).add(activeModalEvent.id),
+            )
+          }
+          onUnregistered={() =>
+            setRegisteredEventIds((prev) => {
+              const next = new Set(prev);
+              next.delete(activeModalEvent.id);
+              return next;
+            })
+          }
+        />
+      )}
       <SiteFooter />
     </div>
   );

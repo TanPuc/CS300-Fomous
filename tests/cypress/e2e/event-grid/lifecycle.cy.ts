@@ -19,14 +19,10 @@ describe("Event Grid lifecycle tabs", () => {
     cards().should("have.length", 2);
 
     cardByTitle("Intro to Git & GitHub Workshop").within(() => {
-      cy.contains("button", "Register").should("be.disabled");
+      cy.contains("button", "Registration closed").should("be.disabled");
     });
     cardByTitle("Tech Career Q&A Drop-in Session").within(() => {
-      cy.contains("a", "Register").should(
-        "have.attr",
-        "href",
-        "https://forms.gle/fomous-career-qa",
-      );
+      cy.contains("button", "Register").should("not.be.disabled");
     });
 
     tab("Past").click();
@@ -34,10 +30,10 @@ describe("Event Grid lifecycle tabs", () => {
     filterSelect("Filter by status").should("have.value", "archived");
     resultCount().should("have.text", "2 events");
     cardByTitle("Data Day: Student Research Talks").within(() => {
-      cy.contains("button", "Past").should("be.disabled");
+      cy.contains("button", "Event ended").should("be.disabled");
     });
     cardByTitle("Alumni Talk: Navigating Software & Data Careers").within(() => {
-      cy.contains("button", "Past").should("be.disabled");
+      cy.contains("button", "Event ended").should("be.disabled");
     });
 
     filterSelect("Filter by status").select("all");

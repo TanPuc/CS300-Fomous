@@ -10,16 +10,22 @@ import {
   getLifecycleTone,
   isRegistrationOpen,
 } from "@/lib/events/format";
+import { toRegistrationEvent } from "@/lib/events/registration";
 import type { EventDetailDto, EventResourceType } from "@/lib/events/types";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import EventCard from "./EventCard";
+import EventRegistrationSection from "../registration/EventRegistrationSection";
 import styles from "./EventDetails.module.css";
 
 type EventDetailsProps = {
   event: EventDetailDto;
+  isAuthenticated?: boolean;
+  hasGoogleCalendarLinked?: boolean;
+  initialIsRegistered?: boolean;
+  registeredEventIds?: string[];
 };
 
 const RESOURCE_LABELS: Record<EventResourceType, string> = {
@@ -31,7 +37,14 @@ const RESOURCE_LABELS: Record<EventResourceType, string> = {
   other: "Resource",
 };
 
-export default function EventDetails({ event }: EventDetailsProps) {
+export default function EventDetails({
+  event,
+  isAuthenticated = false,
+  hasGoogleCalendarLinked = false,
+  initialIsRegistered = false,
+  registeredEventIds = [],
+}: EventDetailsProps) {
+  const registeredSet = new Set(registeredEventIds);
   const statusTone = getLifecycleTone(event.lifecycle);
   const statusLabel = getLifecycleLabel(event.lifecycle);
   const dateLabel = formatEventDateFull(event.startAt);
@@ -40,28 +53,24 @@ export default function EventDetails({ event }: EventDetailsProps) {
   const clubInitials = getClubInitials(clubName);
   const registrationOpen = isRegistrationOpen(event);
   const calendarUrl = buildGoogleCalendarUrl(event);
+  const registrationEvent = toRegistrationEvent(event);
 
-  let registrationStatusText = "No online registration required.";
-  let registrationButtonLabel = "No registration link";
+  const deadlinePassed = Boolean(
+    event.registrationDeadline &&
+      new Date() > new Date(event.registrationDeadline),
+  );
+
+  let registrationStatusText =
+    "Register to save your spot and optionally sync to Google Calendar.";
 
   if (event.lifecycle === "archived") {
     registrationStatusText = event.registrationDeadline
       ? `Closed · Deadline was ${formatEventDateTimeFull(event.registrationDeadline)}`
       : "Event has ended.";
-    registrationButtonLabel = "Event ended";
-  } else if (event.registrationUrl) {
-    if (event.registrationDeadline) {
-      const deadlinePassed = new Date() > new Date(event.registrationDeadline);
-      registrationStatusText = deadlinePassed
-        ? `Closed · Deadline was ${formatEventDateTimeFull(event.registrationDeadline)}`
-        : `Open until ${formatEventDateTimeFull(event.registrationDeadline)}`;
-      registrationButtonLabel = deadlinePassed
-        ? "Registration closed"
-        : "Register";
-    } else {
-      registrationStatusText = "Registration is open.";
-      registrationButtonLabel = "Register";
-    }
+  } else if (event.registrationDeadline) {
+    registrationStatusText = deadlinePassed
+      ? `Closed · Deadline was ${formatEventDateTimeFull(event.registrationDeadline)}`
+      : `Open until ${formatEventDateTimeFull(event.registrationDeadline)}`;
   }
 
   return (
@@ -70,7 +79,7 @@ export default function EventDetails({ event }: EventDetailsProps) {
 
       <main className={styles.main}>
         <Link className={styles.backLink} href="/events">
-          ‹ Back to feed
+          ← Back to feed
         </Link>
 
         <div className={styles.banner}>
@@ -217,23 +226,45 @@ export default function EventDetails({ event }: EventDetailsProps) {
                 </div>
               </dl>
 
-              {registrationOpen && event.registrationUrl ? (
-                <a
-                  className={styles.registerButton}
-                  href={event.registrationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {registrationButtonLabel}
-                </a>
-              ) : (
+              {event.lifecycle === "archived" ? (
                 <button
                   className={styles.registerButton}
                   type="button"
                   disabled
                 >
-                  {registrationButtonLabel}
+                  Event ended
                 </button>
+              ) : deadlinePassed ? (
+                <button
+                  className={styles.registerButton}
+                  type="button"
+                  disabled
+                >
+                  Registration closed
+                </button>
+              ) : (
+                <>
+                  <EventRegistrationSection
+                    event={registrationEvent}
+                    isAuthenticated={isAuthenticated}
+                    hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+                    initialIsRegistered={initialIsRegistered}
+                  />
+                  <p className={styles.actionHint}>
+                    Registration is saved in Fomous. Google Calendar sync is optional.
+                  </p>
+                </>
+              )}
+
+              {registrationOpen && event.registrationUrl && (
+                <a
+                  className={styles.calendarButton}
+                  href={event.registrationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  External registration form ↗
+                </a>
               )}
 
               <a
@@ -281,7 +312,13 @@ export default function EventDetails({ event }: EventDetailsProps) {
             <h2 id="related-title">Related events</h2>
             <div className={styles.relatedGrid}>
               {event.relatedEvents.map((relatedEvent) => (
-                <EventCard event={relatedEvent} key={relatedEvent.id} />
+                <EventCard
+                  event={relatedEvent}
+                  key={relatedEvent.id}
+                  isAuthenticated={isAuthenticated}
+                  hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+                  initialIsRegistered={registeredSet.has(relatedEvent.id)}
+                />
               ))}
             </div>
           </section>

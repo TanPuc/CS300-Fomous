@@ -18,7 +18,11 @@ describe("Event Grid details navigation and retry", () => {
     cy.get("h1#event-title").should("have.text", "Volunteer Day Campus Briefing");
     cy.contains("h2", "About this event").should("be.visible");
     cy.contains("h2", "Điểm Rèn Luyện").should("be.visible");
-    cy.contains("a", "Register").should(
+    cy.get("aside").contains("button", "Register").should("not.be.disabled").click();
+    cy.contains("h2", "Sign in to register").should("be.visible");
+    cy.get("body").type("{esc}");
+    cy.contains("h2", "Sign in to register").should("not.exist");
+    cy.contains("a", "External registration form").should(
       "have.attr",
       "href",
       "https://forms.gle/fomous-volunteer-day",

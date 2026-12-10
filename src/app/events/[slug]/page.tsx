@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import EventDetails from "@/components/events/EventDetails";
+import { auth0 } from "@/lib/auth0";
+import { findUserByEmail } from "@/database/repositories/users";
+import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
+import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
 import { EventService } from "@/server/event/eventService";
 import EventDetailLoading from "./loading";
 
@@ -36,7 +40,39 @@ async function EventDetailLoader({ params }: EventPageProps) {
     notFound();
   }
 
-  return <EventDetails event={event} />;
+  const session = await auth0.getSession();
+  const email = session?.user?.email;
+  const isAuthenticated = Boolean(session);
+  let hasGoogleCalendarLinked = false;
+  let registeredEventIds: string[] = [];
+
+  if (email) {
+    try {
+      const dbUser = await findUserByEmail(email);
+      if (dbUser) {
+        const [connection, activeRegisteredIds] = await Promise.all([
+          findCalendarConnectionByUserAndProvider(dbUser.id, "google"),
+          listActiveRegisteredEventIds(dbUser.id),
+        ]);
+        hasGoogleCalendarLinked = Boolean(connection);
+        registeredEventIds = activeRegisteredIds;
+      }
+    } catch {
+      // DB unavailable: keep defaults.
+    }
+  }
+
+  const initialIsRegistered = registeredEventIds.includes(event.id);
+
+  return (
+    <EventDetails
+      event={event}
+      isAuthenticated={isAuthenticated}
+      hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+      initialIsRegistered={initialIsRegistered}
+      registeredEventIds={registeredEventIds}
+    />
+  );
 }
 
 export default function EventPage({ params }: EventPageProps) {

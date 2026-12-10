@@ -1,8 +1,9 @@
-import { relations } from "drizzle-orm";
+﻿import { relations } from "drizzle-orm";
 import { calendarConnections } from "./calendar-connections";
 import { calendarEventLinks } from "./calendar-event-links";
 import { clubMemberships } from "./club-memberships";
 import { clubs } from "./clubs";
+import { eventRegistrations } from "./event-registrations";
 import { eventResources } from "./event-resources";
 import { eventTags } from "./event-tags";
 import { events } from "./events";
@@ -166,3 +167,17 @@ export const feedFetchRunsRelations = relations(feedFetchRuns, ({ one }) => ({
     references: [clubs.id],
   }),
 }));
+
+export const eventRegistrationsRelations = relations(
+  eventRegistrations,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [eventRegistrations.userId],
+      references: [users.id],
+    }),
+    event: one(events, {
+      fields: [eventRegistrations.eventId],
+      references: [events.id],
+    }),
+  }),
+);

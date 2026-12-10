@@ -72,7 +72,16 @@ NEXT_PUBLIC_API_BASE_URL=
 
 # Optional CORS allowed origin for external consumers (e.g. http://localhost:3000)
 CORS_ALLOWED_ORIGIN=
+
+# Google Calendar OAuth sync (required only for Google Calendar sync during registration)
+GOOGLE_CLIENT_ID=your-google-oauth-client-id
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+# Optional overrides (default to AUTH0_SECRET and the incoming request origin)
+GOOGLE_OAUTH_STATE_SECRET=
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
+
+> **Google Calendar OAuth setup:** If you want to test Google Calendar sync, create an OAuth 2.0 Web Client in Google Cloud Console with the Google Calendar API enabled and add `http://localhost:3000/api/auth/google-calendar/callback` as an authorized redirect URI. Registration in Fomous still works without Google Calendar credentials ("Continue without calendar").
 
 ### Generating `AUTH0_SECRET`
 
@@ -88,7 +97,32 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## 4. Set Up the Local Database
 
-Make sure Docker is running, then start PostgreSQL, apply migrations, and seed sample data:
+Make sure Docker is running, then start PostgreSQL, apply migrations, and seed synthetic data:
+
+0. **Ensure `docker-compose.yml` exists in the repository root:**
+   `docker-compose.yml` is listed in `.gitignore`. On a fresh clone, create `docker-compose.yml` in the repository root (matching `DATABASE_URL` on port `5433`):
+   ```yaml
+   services:
+     postgres:
+       image: postgres:15-alpine
+       container_name: fomous-postgres
+       environment:
+         POSTGRES_USER: fomous
+         POSTGRES_PASSWORD: fomous
+         POSTGRES_DB: fomous
+       ports:
+         - "5433:5432"
+       volumes:
+         - fomous-postgres-data:/var/lib/postgresql/data
+       healthcheck:
+         test: ["CMD-SHELL", "pg_isready -U fomous -d fomous"]
+         interval: 2s
+         timeout: 5s
+         retries: 20
+
+   volumes:
+     fomous-postgres-data:
+   ```
 
 1. **Start PostgreSQL 15** (runs on host port `5433` to avoid conflicting with any local PostgreSQL on `5432`):
    ```bash
@@ -99,18 +133,24 @@ Make sure Docker is running, then start PostgreSQL, apply migrations, and seed s
    ```bash
    pnpm db:migrate
    ```
+   This applies all committed Drizzle migrations in order (`0000_unique_psylocke`, `0001_user_profile`, and `0002_event_registrations`). You do **not** need to run `pnpm db:generate` during normal setup—only run `pnpm db:generate` after editing schema files under `src/database/schema/`.
 
-3. **Seed sample data (optional, recommended for local dev):**
+3. **Generate synthetic sample data (recommended for local dev):**
    ```bash
    pnpm db:seed
    ```
 
-   Seeding is idempotent and creates:
+   Seeding is idempotent and uses timestamps relative to the current time (so upcoming events are always open for testing registration, My Events, and Google Calendar sync). It creates:
    - **Sample users** (local password for all: `Password123!`):
      - `admin@fomous.local` (`platform_admin`)
      - `organizer@fomous.local` (`club_organizer`)
      - `student@fomous.local` (`student`)
-   - Verified clubs, tags, published/draft/cancelled events, event resources, a subscription, and feed fetch checkpoints.
+   - 6 verified clubs, 7 tags (including `drl`), 12 events (happening now, upcoming, past with resources, draft, and cancelled), a club subscription, and feed fetch checkpoints.
+
+   > **Note:** `pnpm db:seed` replaces the earlier manual `psql` `INSERT` snippet from `feat/calendar-sync`. To inspect the database directly at any time, run:
+   > ```bash
+   > docker exec -it fomous-postgres psql -U fomous -d fomous
+   > ```
 
 ### Useful Database Commands
 
@@ -141,8 +181,10 @@ Key routes:
 - `/` — Sign-in page
 - `/register` — Registration page
 - `/events` — Event discovery grid
+- `/events/[slug]` — Event details, in-app registration, and optional Google Calendar sync
 - `/calendar` — Event calendar view
-- `/dashboard` — User dashboard
+- `/dashboard` — My Events (registered/past events and Google Calendar sync status; requires sign-in)
+- `/profile` — User profile and account settings (requires sign-in)
 
 ### Production Build & Start
 
@@ -152,6 +194,8 @@ To test a production build locally:
 pnpm build
 pnpm start
 ```
+
+> **Note (Windows / Turbopack):** If `pnpm build` hits a Turbopack CSS worker error, build with webpack instead: `pnpm exec next build --webpack`, then run `pnpm start`.
 
 The production server also listens on [http://localhost:3000](http://localhost:3000).
 
@@ -269,6 +313,7 @@ pnpm exec cypress run --component
 
 | Command | What it runs |
 | --- | --- |
+| `pnpm test:unit` | Vitest unit test suite (`vitest.unit.config.mts`) — tests `/api/events/register`, Google Calendar helpers, and OAuth state signing (no DB required) |
 | `pnpm test` | Node.js test suite (`tests/auth-flow.test.mjs`) — spins up `next dev` on port `3217` and verifies Auth0 login/signup flows |
 | `pnpm db:test` | Vitest database integration suite (`src/database/tests/*.test.ts`) — requires `pnpm db:up`. **Warning:** drops and recreates `public` and `drizzle` schemas on `DATABASE_URL` |
 | `pnpm lint` | ESLint across the codebase |
@@ -280,6 +325,7 @@ pnpm exec cypress run --component
 - **`pnpm` command not found:** Run `corepack enable` in an elevated/admin terminal, or install pnpm globally via `npm install -g pnpm@10.33.0`.
 - **Docker connection refused / `pnpm db:up` fails:** Make sure Docker Desktop (or the Docker daemon on Linux) is running before executing `pnpm db:up` or `pnpm test:e2e:calendar`.
 - **Port `3000` or `5433` already in use:** Stop any running Next.js dev server before running `pnpm test:e2e:calendar`, or stop conflicting containers using `pnpm db:down`.
+- **Container name `/fomous-postgres` already in use:** If you previously started Postgres from `src/database/docker-compose.yml`, remove the old container once with `docker rm -f fomous-postgres` and re-run `pnpm db:up`.
 - **Cypress fails to launch on Linux/WSL:** Install the required OS libraries documented in the [Cypress Linux prerequisites](https://docs.cypress.io/app/get-started/install-cypress#Linux-Prerequisites) (e.g., `libgtk2.0-0`, `libgtk-3-0`, `libgbm-dev`, `libnotify-dev`, `libnss3`, `libxss1`, `libasound2`).
 - **Cypress binary not found after `pnpm install`:** Run `pnpm exec cypress install` and verify with `pnpm exec cypress verify`.
 - **Database schema out of sync:** Run `pnpm db:reset && pnpm db:seed` to recreate the local database cleanly from migrations.

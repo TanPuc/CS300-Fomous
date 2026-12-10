@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PROFILE_AVATAR_UPDATED } from "@/lib/profile";
 import styles from "./TopNavbar.module.css";
@@ -20,10 +21,21 @@ export default function TopNavbar({
   searchValue,
   onSearchChange,
 }: TopNavbarProps) {
+  const pathname = usePathname();
   const [localSearch, setLocalSearch] = useState(searchValue ?? "");
   const [avatarRevision, setAvatarRevision] = useState(0);
   const [failedAvatar, setFailedAvatar] = useState<number>();
   const value = onSearchChange ? searchValue ?? "" : localSearch;
+
+  const currentPath = pathname ?? "";
+  const isCalendar = calendar || currentPath === "/calendar";
+  const isMyEvents = currentPath === "/dashboard";
+  const isProfile = profile || currentPath === "/profile";
+  const isFeed =
+    !isCalendar &&
+    !isMyEvents &&
+    !isProfile &&
+    (currentPath === "/events" || currentPath.startsWith("/events/"));
 
   useEffect(() => {
     const refreshAvatar = () => setAvatarRevision((revision) => revision + 1);
@@ -38,19 +50,27 @@ export default function TopNavbar({
           <Link className={styles.brand} href="/events" aria-label="Fomous event feed">
             <FomousWordmark />
           </Link>
-          <Link className={calendar ? styles.navLink : styles.currentLink} href="/events" aria-current={calendar || profile ? undefined : "page"}>
+          <Link
+            className={isFeed ? styles.currentLink : styles.link}
+            href="/events"
+            aria-current={isFeed ? "page" : undefined}
+          >
             Feed
           </Link>
-          <Link className={calendar ? styles.currentLink : styles.navLink} href="/calendar" aria-current={calendar ? "page" : undefined}>
+          <Link
+            className={isCalendar ? styles.currentLink : styles.link}
+            href="/calendar"
+            aria-current={isCalendar ? "page" : undefined}
+          >
             Calendar
           </Link>
-          <span
-            className={styles.unavailableLink}
-            aria-disabled="true"
-            title="My Events will be available later."
+          <Link
+            className={isMyEvents ? styles.currentLink : styles.link}
+            href="/dashboard"
+            aria-current={isMyEvents ? "page" : undefined}
           >
             My Events
-          </span>
+          </Link>
         </nav>
 
         <div className={styles.actions}>
@@ -83,7 +103,7 @@ export default function TopNavbar({
             className={styles.avatar}
             href="/profile"
             prefetch={false}
-            aria-current={profile ? "page" : undefined}
+            aria-current={isProfile ? "page" : undefined}
             aria-label="Profile and account settings"
           >
             {failedAvatar !== avatarRevision && (

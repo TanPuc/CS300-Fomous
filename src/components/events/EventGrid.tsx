@@ -15,6 +15,9 @@ type EventGridProps = {
   initialSearch?: string;
   initialClub?: string;
   initialTag?: string;
+  isAuthenticated?: boolean;
+  hasGoogleCalendarLinked?: boolean;
+  initialRegisteredEventIds?: string[];
 };
 
 const PAGE_SIZE = 6;
@@ -24,7 +27,13 @@ export default function EventGrid({
   initialSearch = "",
   initialClub = "all",
   initialTag = "all",
+  isAuthenticated = false,
+  hasGoogleCalendarLinked = false,
+  initialRegisteredEventIds = [],
 }: EventGridProps) {
+  const [registeredEventIds, setRegisteredEventIds] = useState(
+    () => new Set(initialRegisteredEventIds),
+  );
   const [search, setSearch] = useState(initialSearch);
   const [period, setPeriod] = useState<EventPeriod>("upcoming");
   const [tag, setTag] = useState(initialTag || "all");
@@ -227,7 +236,23 @@ export default function EventGrid({
         ) : events.length > 0 ? (
           <div className={styles.eventGrid}>
             {events.map((event) => (
-              <EventCard event={event} key={event.id} />
+              <EventCard
+                event={event}
+                key={event.id}
+                isAuthenticated={isAuthenticated}
+                hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+                initialIsRegistered={registeredEventIds.has(event.id)}
+                onRegistered={(eventId) =>
+                  setRegisteredEventIds((prev) => new Set(prev).add(eventId))
+                }
+                onUnregistered={(eventId) =>
+                  setRegisteredEventIds((prev) => {
+                    const next = new Set(prev);
+                    next.delete(eventId);
+                    return next;
+                  })
+                }
+              />
             ))}
           </div>
         ) : (
