@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEventFilters } from "@/hooks/useEventFilters";
 import { useEvents } from "@/hooks/useEvents";
 import type { EventSortOption } from "@/lib/events/types";
+import type { AppRole } from "@/lib/rbac";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import EventCard from "./EventCard";
@@ -12,6 +13,7 @@ import EventFilters, { type DateWindow, type EventPeriod } from "./EventFilters"
 import styles from "./EventGrid.module.css";
 
 type EventGridProps = {
+  role?: AppRole;
   initialSearch?: string;
   initialClub?: string;
   initialTag?: string;
@@ -24,6 +26,7 @@ const PAGE_SIZE = 6;
 const SKELETON_COUNT = 6;
 
 export default function EventGrid({
+  role = "guest",
   initialSearch = "",
   initialClub = "all",
   initialTag = "all",
@@ -83,6 +86,7 @@ export default function EventGrid({
   return (
     <div className={styles.page}>
       <TopNavbar
+        role={role}
         searchValue={search}
         onSearchChange={(value) => {
           setSearch(value);

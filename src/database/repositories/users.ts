@@ -73,12 +73,13 @@ export async function findProfileBySubject(subject: string) {
   return profile ?? null;
 }
 
-export async function bindStudentProfile(input: {
+export async function bindAuth0Profile(input: {
   subject: string;
   email: string;
   fullName: string;
+  defaultAdmin: boolean;
 }) {
-  // An email conflict can bind only one active student. A concurrent insert
+  // A verified email can bind only an active, unclaimed account. A concurrent insert
   // under the same subject is handled by the final read.
   try {
     await db
@@ -87,15 +88,19 @@ export async function bindStudentProfile(input: {
         auth0Subject: input.subject,
         email: input.email,
         fullName: input.fullName,
+        role: input.defaultAdmin ? "platform_admin" : "student",
         emailVerifiedAt: new Date(),
       })
       .onConflictDoUpdate({
         target: users.email,
-        set: { auth0Subject: input.subject },
+        set: {
+          auth0Subject: input.subject,
+          emailVerifiedAt: new Date(),
+          ...(input.defaultAdmin && { role: "platform_admin" as const }),
+        },
         setWhere: and(
           isNull(users.auth0Subject),
           eq(users.isActive, true),
-          eq(users.role, "student"),
         ),
       });
   } catch (error) {
@@ -109,6 +114,14 @@ export async function bindStudentProfile(input: {
       throw error;
   }
   return findProfileBySubject(input.subject);
+}
+
+export async function promoteDefaultAdmin(subject: string, verifiedEmail: string) {
+  const [profile] = await db.update(users)
+    .set({ role: "platform_admin" })
+    .where(and(eq(users.auth0Subject, subject), eq(users.email, verifiedEmail), eq(users.isActive, true)))
+    .returning(profileColumns);
+  return profile ?? null;
 }
 
 export async function updateOwnProfile(

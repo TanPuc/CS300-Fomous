@@ -1,8 +1,7 @@
-import { redirect } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { auth0 } from "@/lib/auth0";
+import { requirePageRole } from "@/server/authorization";
 import { db } from "@/server/db";
-import { calendarConnections, calendarEventLinks, clubs, eventRegistrations, events, users } from "@/database/schema";
+import { calendarConnections, calendarEventLinks, clubs, eventRegistrations, events } from "@/database/schema";
 import { MyEventsView } from "@/components/events/MyEventsView";
 import type { DrlSummary, MyEventItem } from "@/types/my-events";
 import TopNavbar from "@/components/shared/TopNavbar";
@@ -39,15 +38,7 @@ function statusBadge(start: Date, end: Date) {
 }
 
 export default async function DashboardPage() {
-  const session = await auth0.getSession();
-  if (!session) {
-    redirect("/auth/login");
-  }
-
-  const email = session.user.email;
-  const dbUser = email
-    ? await db.query.users.findFirst({ where: eq(users.email, email) })
-    : null;
+  const { user: dbUser, role } = await requirePageRole("student", "/dashboard");
 
   let registered: MyEventItem[] = [];
   let past: MyEventItem[] = [];
@@ -135,7 +126,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#fafafa]">
-      <TopNavbar />
+      <TopNavbar role={role} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <MyEventsView
           initialRegistered={registered}

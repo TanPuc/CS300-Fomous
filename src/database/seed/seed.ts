@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { getDefaultAdminEmail } from "../../lib/rbac";
 import { closeDb } from "../client";
 import {
   cancelEvent,
@@ -19,6 +20,7 @@ import {
   findUserByEmail,
   listEventResources,
   upsertSubscription,
+  updateUser,
   verifyClub,
 } from "../repositories";
 import type { EventResourceType, UserRole } from "../schema";
@@ -35,7 +37,7 @@ async function ensureUser(input: {
   email: string;
   fullName: string;
   role: UserRole;
-  password: string;
+  password?: string;
 }) {
   const existing = await findUserByEmail(input.email);
   if (existing) {
@@ -128,12 +130,17 @@ interface SeedEventSpec {
 }
 
 async function seed() {
+  // Set DEFAULT_ADMIN_EMAIL to the administrator's verified Auth0 Gmail address.
+  const defaultAdminEmail = getDefaultAdminEmail();
   const admin = await ensureUser({
-    email: "admin@fomous.local",
+    email: defaultAdminEmail ?? "admin@fomous.local",
     fullName: "Fomous Admin",
     role: "platform_admin",
-    password: "Password123!",
+    password: defaultAdminEmail ? undefined : "Password123!",
   });
+  if (admin.role !== "platform_admin") {
+    await updateUser(admin.id, { role: "platform_admin" });
+  }
 
   const organizer = await ensureUser({
     email: "organizer@fomous.local",
@@ -545,7 +552,7 @@ async function seed() {
   }
 
   console.log("Seed complete (idempotent).");
-  console.log("Users: admin@fomous.local / organizer@fomous.local / student@fomous.local");
+  console.log("Seeded admin, organizer, and student accounts.");
   console.log("Local password for all seeded users: Password123!");
 }
 

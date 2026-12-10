@@ -192,6 +192,28 @@
   object-fit: cover;
 }
 
+.signIn,
+.roleBadge {
+  flex: none;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+
+.signIn {
+  padding: 8px 14px;
+  background: #003f88;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.roleBadge {
+  padding: 4px 8px;
+  background: #eef1f5;
+  color: #4a515a;
+  font-size: 12px;
+}
+
 @media (max-width: 900px) {
   .header {
     padding-right: 24px;
@@ -230,6 +252,7 @@
     width: 100%;
     min-height: 48px;
     gap: 18px;
+    overflow-x: auto;
   }
 
   .actions {
@@ -262,6 +285,10 @@
   .link,
   .unavailableLink {
     font-size: 13px;
+  }
+
+  .actions .search {
+    min-width: 0;
   }
 }
 

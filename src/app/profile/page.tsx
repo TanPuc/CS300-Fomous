@@ -1,7 +1,8 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { listCalendarConnections } from "@/database";
-import { loadCurrentProfile } from "@/server/profile";
+import { requirePageRole } from "@/server/authorization";
+import { ROLE_LABELS } from "@/lib/rbac";
+import { getSignInPicture } from "@/lib/profile";
 import TopNavbar from "@/components/shared/TopNavbar";
 import ProfileForm from "@/components/profile/ProfileForm";
 import styles from "@/components/profile/Profile.module.css";
@@ -9,27 +10,13 @@ import styles from "@/components/profile/Profile.module.css";
 export const metadata = { title: "Profile & account settings | Fomous" };
 export const instant = false;
 
-const roleLabels = {
-  student: "Student",
-  club_organizer: "Club Organizer",
-  platform_admin: "Platform Administrator",
-};
-
-async function ProfileContent() {
-  const current = await loadCurrentProfile();
-  if (current.status === "signed-out")
-    redirect("/auth/login?returnTo=%2Fprofile");
-  if (current.status === "denied")
-    return (
-      <section className={styles.card}>
-        <p role="alert">{current.message}</p>
-        <a className={styles.button} href="/auth/logout">
-          Sign out
-        </a>
-      </section>
-    );
-
-  const { profile, email, picture } = current;
+async function ProfileContent({
+  user: profile,
+  identity,
+  role,
+}: Awaited<ReturnType<typeof requirePageRole>>) {
+  const email = identity.email || profile.email;
+  const picture = getSignInPicture(identity.picture);
   const {
     items: [connection],
   } = await listCalendarConnections({
@@ -104,9 +91,7 @@ async function ProfileContent() {
       >
         <div>
           <h2 id="session-card">Session</h2>
-          <p className={styles.secondary}>
-            Signed in as {roleLabels[profile.role]}
-          </p>
+          <p className={styles.secondary}>Signed in as {ROLE_LABELS[role]}</p>
         </div>
         <a className={styles.button} href="/auth/logout">
           Sign out
@@ -116,14 +101,15 @@ async function ProfileContent() {
   );
 }
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+  const context = await requirePageRole("student", "/profile");
   return (
     <div className={styles.page}>
-      <TopNavbar profile />
+      <TopNavbar profile role={context.role} />
       <main className={styles.main}>
         <h1>Profile &amp; account settings</h1>
         <Suspense fallback={<p role="status">Loading your profile…</p>}>
-          <ProfileContent />
+          <ProfileContent {...context} />
         </Suspense>
       </main>
       <footer className={styles.footer} />

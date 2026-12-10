@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "./lib/auth0";
+import { loginHref } from "./lib/rbac";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Assets shared by the public discovery, calendar, and account pages.
-  if (pathname === "/bn2-1.jpg" || pathname.startsWith("/fonts/") || pathname.startsWith("/fomous-icons/")) {
+  if (
+    pathname === "/bn2-1.jpg" ||
+    pathname.startsWith("/fonts/") ||
+    pathname.startsWith("/fomous-icons/")
+  ) {
     return NextResponse.next();
   }
 
@@ -25,7 +30,7 @@ export async function middleware(request: NextRequest) {
   const authRes = await auth0.middleware(request);
 
   // Authentication routes — let the Auth0 middleware handle it.
-  if (pathname.startsWith("/auth")) {
+  if (pathname === "/auth" || pathname.startsWith("/auth/")) {
     return authRes;
   }
 
@@ -55,11 +60,9 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    const { origin } = new URL(request.url);
-    if (pathname === "/profile") {
-      return NextResponse.redirect(new URL("/auth/login?returnTo=%2Fprofile", origin));
-    }
-    return NextResponse.redirect(`${origin}/auth/login`);
+    const { origin, search } = request.nextUrl;
+    const returnTo = pathname.startsWith("//") ? "/events" : pathname + search;
+    return NextResponse.redirect(new URL(loginHref(returnTo), origin));
   }
 
   return authRes;

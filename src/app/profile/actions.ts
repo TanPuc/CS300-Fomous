@@ -3,7 +3,7 @@
 import sharp from "sharp";
 import { revalidatePath } from "next/cache";
 import { updateOwnProfile } from "@/database";
-import { auth0 } from "@/lib/auth0";
+import { getAuthContext } from "@/lib/current-user";
 import {
   AVATAR_MAX_BYTES,
   AVATAR_TYPES,
@@ -30,8 +30,11 @@ export async function saveProfile(
   _previous: ProfileSaveState,
   data: FormData,
 ): Promise<ProfileSaveState> {
-  const subject = (await auth0.getSession())?.user.sub;
-  if (!subject) return { message: "Sign in again to save your profile." };
+  const context = await getAuthContext();
+  if (context.status === "guest")
+    return { message: "Sign in again to save your profile." };
+  if (context.status === "denied")
+    return { message: "Your sign-in cannot update this profile." };
 
   const fields = { fullName: "", studentId: "" };
   const errors: NonNullable<ProfileSaveState["errors"]> = {};
@@ -69,7 +72,7 @@ export async function saveProfile(
   if (Object.keys(errors).length) return { errors };
 
   try {
-    const profile = await updateOwnProfile(subject, {
+    const profile = await updateOwnProfile(context.identity.sub, {
       fullName: fields.fullName,
       studentId: fields.studentId || null,
       ...(typeof faculty === "string" && { faculty: faculty || null }),
