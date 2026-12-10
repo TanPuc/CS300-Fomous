@@ -10,6 +10,21 @@ type Props = {
   isAuthenticated: boolean;
   hasGoogleCalendarLinked: boolean;
   initialIsRegistered?: boolean;
+  variant?: "default" | "card";
+  onRegistered?: () => void;
+  onUnregistered?: () => void;
+};
+
+const REGISTER_BUTTON_CLASS: Record<NonNullable<Props["variant"]>, string> = {
+  default:
+    "w-full rounded-lg bg-[#0B4F9F] px-5 py-3 text-sm font-semibold text-white hover:bg-[#093E7D]",
+  card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-[#003f88] bg-[#003f88] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-[#00316b] hover:bg-[#00316b] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#9bbce0]",
+};
+
+const UNREGISTER_BUTTON_CLASS: Record<NonNullable<Props["variant"]>, string> = {
+  default:
+    "w-full cursor-pointer rounded-lg border border-red-600 bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-red-700 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50",
+  card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-red-600 bg-red-600 px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-red-700 hover:bg-red-700 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-red-300 disabled:cursor-not-allowed disabled:opacity-50",
 };
 
 export default function EventRegistrationSection({
@@ -17,6 +32,9 @@ export default function EventRegistrationSection({
   isAuthenticated,
   hasGoogleCalendarLinked,
   initialIsRegistered = false,
+  variant = "default",
+  onRegistered,
+  onUnregistered,
 }: Props) {
   const searchParams = useSearchParams();
   const returnedEventId = searchParams.get("eventId");
@@ -47,10 +65,14 @@ export default function EventRegistrationSection({
   const handleUnregister = async () => {
     setIsCancelling(true);
     try {
-      await fetch(`/api/events/register?eventId=${encodeURIComponent(event.id)}`, {
-        method: "DELETE",
-      });
-      setIsRegistered(false);
+      const res = await fetch(
+        `/api/events/register?eventId=${encodeURIComponent(event.id)}`,
+        { method: "DELETE" },
+      );
+      if (res.ok) {
+        setIsRegistered(false);
+        onUnregistered?.();
+      }
     } finally {
       setIsCancelling(false);
     }
@@ -63,7 +85,7 @@ export default function EventRegistrationSection({
           type="button"
           onClick={handleUnregister}
           disabled={isCancelling}
-          className="w-full rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+          className={UNREGISTER_BUTTON_CLASS[variant]}
         >
           {isCancelling ? "Cancelling..." : "Unregister"}
         </button>
@@ -71,7 +93,7 @@ export default function EventRegistrationSection({
         <button
           type="button"
           onClick={() => setManualOpen(true)}
-          className="w-full rounded-lg bg-[#0B4F9F] px-5 py-3 text-sm font-semibold text-white hover:bg-[#093E7D]"
+          className={REGISTER_BUTTON_CLASS[variant]}
         >
           Register
         </button>
@@ -90,8 +112,14 @@ export default function EventRegistrationSection({
         initialStep={returnOpen ? returnState?.step : undefined}
         autoRegisterOnReturn={returnOpen ? Boolean(returnState?.autoRegisterOnReturn) : false}
         justConnected={returnOpen ? Boolean(returnState?.justConnected) : false}
-        onRegistered={() => setIsRegistered(true)}
-        onUnregistered={() => setIsRegistered(false)}
+        onRegistered={() => {
+          setIsRegistered(true);
+          onRegistered?.();
+        }}
+        onUnregistered={() => {
+          setIsRegistered(false);
+          onUnregistered?.();
+        }}
       />
     </>
   );

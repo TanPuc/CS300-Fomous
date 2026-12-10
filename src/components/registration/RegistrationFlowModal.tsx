@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import type {
   EventDetails,
@@ -85,7 +86,7 @@ export function RegistrationFlowModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
   const handleRegisterWithoutSync = async () => {
     setIsLoading(true);
@@ -177,7 +178,7 @@ export function RegistrationFlowModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
       onMouseDown={(e) => {
@@ -542,6 +543,7 @@ export function RegistrationFlowModal({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

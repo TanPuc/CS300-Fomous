@@ -63,3 +63,18 @@ export async function cancelEventRegistration(
     .returning();
   return updated ?? null;
 }
+
+export async function listActiveRegisteredEventIds(
+  userId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ eventId: eventRegistrations.eventId })
+    .from(eventRegistrations)
+    .where(
+      and(
+        eq(eventRegistrations.userId, userId),
+        isNull(eventRegistrations.cancelledAt),
+      ),
+    );
+  return rows.map((row) => row.eventId);
+}

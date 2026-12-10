@@ -20,7 +20,7 @@ import {
   formatEventTimeRange,
   formatLocationSummary,
   getLifecycleLabel,
-  isRegistrationOpen,
+  isRegistrationDeadlinePassed,
 } from "@/lib/events/format";
 import styles from "./EventCalendar.module.css";
 
@@ -53,12 +53,20 @@ export default function CalendarGrid({
   anchor,
   today,
   events,
+  registeredEventIds,
+  cancellingEventId,
+  onStartRegistration,
+  onUnregister,
 }: {
   days: string[];
   view: CalendarView;
   anchor: string;
   today: string;
   events: CalendarEvent[];
+  registeredEventIds?: Set<string>;
+  cancellingEventId?: string | null;
+  onStartRegistration?: (event: CalendarEvent) => void;
+  onUnregister?: (eventId: string) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -189,6 +197,14 @@ export default function CalendarGrid({
   }
 
   const event = preview?.event;
+  const isClosed = event
+    ? event.lifecycle === "archived" ||
+      isRegistrationDeadlinePassed(event.registrationDeadline)
+    : false;
+  const isRegistered = event
+    ? (registeredEventIds?.has(event.id) ?? false)
+    : false;
+  const isCancelling = event ? cancellingEventId === event.id : false;
   return (
     <>
       <div
@@ -281,7 +297,6 @@ export default function CalendarGrid({
         >
           <div className={styles.previewHead}>
             <span>{getLifecycleLabel(event.lifecycle)}</span>
-            <small>Quick preview</small>
             <button aria-label="Close preview" onClick={() => dismiss(true)}>
               ×
             </button>
@@ -299,20 +314,37 @@ export default function CalendarGrid({
             ))}
           </div>
           <div className={styles.controls}>
-            {isRegistrationOpen(event) && event.registrationUrl ? (
-              <a
+            {isClosed ? (
+              <button
+                type="button"
+                disabled
+                title={
+                  event.lifecycle === "archived"
+                    ? "This event has already ended."
+                    : "Registration deadline has passed."
+                }
+              >
+                Closed
+              </button>
+            ) : isRegistered ? (
+              <button
+                type="button"
+                className={styles.unregister}
+                disabled={isCancelling}
+                onClick={() => onUnregister?.(event.id)}
+              >
+                {isCancelling ? "Cancelling..." : "Unregister"}
+              </button>
+            ) : (
+              <button
+                type="button"
                 className={styles.register}
-                href={event.registrationUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                onClick={() => {
+                  dismiss(false);
+                  onStartRegistration?.(event);
+                }}
               >
                 Register
-              </a>
-            ) : (
-              <button disabled>
-                {event.registrationUrl
-                  ? "Registration closed"
-                  : "No registration link"}
               </button>
             )}
             <Link href={"/events/" + event.slug}>View details</Link>

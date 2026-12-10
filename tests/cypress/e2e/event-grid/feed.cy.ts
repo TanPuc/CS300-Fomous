@@ -26,13 +26,14 @@ describe("Event Grid feed", () => {
       cy.contains("Upcoming").should("be.visible");
       cy.contains("Offline").should("be.visible");
       cy.contains("DRL").should("be.visible");
-      cy.contains("a", "Register")
-        .should("have.attr", "href", "https://forms.gle/fomous-volunteer-day")
-        .and("have.attr", "target", "_blank");
+      cy.contains("button", "Register").should("not.be.disabled").click();
     });
+    cy.contains("h2", "Sign in to register").should("be.visible");
+    cy.get("body").type("{esc}");
+    cy.contains("h2", "Sign in to register").should("not.exist");
 
     cardByTitle("Community Open Mic & Exam Study Jam").within(() => {
-      cy.contains("button", "Register").should("be.disabled");
+      cy.contains("button", "Register").should("not.be.disabled");
     });
 
     filterSelect("Filter by status").select("all");

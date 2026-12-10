@@ -6,18 +6,31 @@ import {
   getClubInitials,
   getLifecycleLabel,
   getLifecycleTone,
-  isRegistrationOpen,
 } from "@/lib/events/format";
+import { toRegistrationEvent } from "@/lib/events/registration";
 import type { EventSummaryDto } from "@/lib/events/types";
+import EventRegistrationSection from "../registration/EventRegistrationSection";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
 import styles from "./EventCard.module.css";
 
 type EventCardProps = {
   event: EventSummaryDto;
+  isAuthenticated?: boolean;
+  hasGoogleCalendarLinked?: boolean;
+  initialIsRegistered?: boolean;
+  onRegistered?: (eventId: string) => void;
+  onUnregistered?: (eventId: string) => void;
 };
 
-export default function EventCard({ event }: EventCardProps) {
+export default function EventCard({
+  event,
+  isAuthenticated = false,
+  hasGoogleCalendarLinked = false,
+  initialIsRegistered = false,
+  onRegistered,
+  onUnregistered,
+}: EventCardProps) {
   const statusText = getLifecycleLabel(event.lifecycle);
   const statusTone = getLifecycleTone(event.lifecycle);
   const dateLabel = formatEventDateLabel(event.startAt);
@@ -25,13 +38,10 @@ export default function EventCard({ event }: EventCardProps) {
   const locationLabel = formatLocationSummary(event);
   const clubName = event.club?.name ?? "HCMUS Campus";
   const clubInitials = getClubInitials(clubName);
-  const canRegister = isRegistrationOpen(event);
-  const registerTitle =
-    event.lifecycle === "archived"
-      ? "This event has already ended."
-      : event.registrationUrl
-        ? "Registration deadline has passed."
-        : "No external registration link provided.";
+  const deadlinePassed = Boolean(
+    event.registrationDeadline &&
+      new Date() > new Date(event.registrationDeadline),
+  );
 
   return (
     <article className={styles.card}>
@@ -78,24 +88,36 @@ export default function EventCard({ event }: EventCardProps) {
             {clubInitials}
           </span>
           <span className={styles.clubName}>{clubName}</span>
-          {canRegister && event.registrationUrl ? (
-            <a
-              className={styles.register}
-              href={event.registrationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Register
-            </a>
-          ) : (
+          {event.lifecycle === "archived" ? (
             <button
               className={styles.register}
               type="button"
               disabled
-              title={registerTitle}
+              title="This event has already ended."
             >
-              {event.lifecycle === "archived" ? "Past" : "Register"}
+              Event ended
             </button>
+          ) : deadlinePassed ? (
+            <button
+              className={styles.register}
+              type="button"
+              disabled
+              title="Registration deadline has passed."
+            >
+              Registration closed
+            </button>
+          ) : (
+            <EventRegistrationSection
+              event={toRegistrationEvent(event)}
+              isAuthenticated={isAuthenticated}
+              hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+              initialIsRegistered={initialIsRegistered}
+              variant="card"
+              onRegistered={onRegistered ? () => onRegistered(event.id) : undefined}
+              onUnregistered={
+                onUnregistered ? () => onUnregistered(event.id) : undefined
+              }
+            />
           )}
         </div>
       </div>

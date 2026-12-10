@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   buildGoogleCalendarUrl,
   formatEventDateFull,
-  formatEventDateLabel,
   formatEventDateTimeFull,
   formatEventTimeRange,
   formatLocationSummary,
@@ -11,8 +10,8 @@ import {
   getLifecycleTone,
   isRegistrationOpen,
 } from "@/lib/events/format";
+import { toRegistrationEvent } from "@/lib/events/registration";
 import type { EventDetailDto, EventResourceType } from "@/lib/events/types";
-import type { EventDetails as RegistrationEventDetails } from "@/types/registration";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
 import SiteFooter from "../shared/SiteFooter";
@@ -26,6 +25,7 @@ type EventDetailsProps = {
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialIsRegistered?: boolean;
+  registeredEventIds?: string[];
 };
 
 const RESOURCE_LABELS: Record<EventResourceType, string> = {
@@ -37,35 +37,14 @@ const RESOURCE_LABELS: Record<EventResourceType, string> = {
   other: "Resource",
 };
 
-function toRegistrationEvent(event: EventDetailDto): RegistrationEventDetails {
-  return {
-    id: event.id,
-    slug: event.slug,
-    title: event.title,
-    dateDisplay: formatEventDateLabel(event.startAt),
-    timeDisplay: formatEventTimeRange(event.startAt, event.endAt),
-    startIso: event.startAt,
-    endIso: event.endAt,
-    location: formatLocationSummary(event),
-    tags: [
-      ...event.tags
-        .filter((tag) => tag.slug !== "drl")
-        .map((tag) => ({
-          label: tag.name,
-          variant: "default" as const,
-        })),
-      ...(event.hasDrl ? [{ label: "DRL", variant: "highlight" as const }] : []),
-    ],
-    conflict: null,
-  };
-}
-
 export default function EventDetails({
   event,
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialIsRegistered = false,
+  registeredEventIds = [],
 }: EventDetailsProps) {
+  const registeredSet = new Set(registeredEventIds);
   const statusTone = getLifecycleTone(event.lifecycle);
   const statusLabel = getLifecycleLabel(event.lifecycle);
   const dateLabel = formatEventDateFull(event.startAt);
@@ -333,7 +312,13 @@ export default function EventDetails({
             <h2 id="related-title">Related events</h2>
             <div className={styles.relatedGrid}>
               {event.relatedEvents.map((relatedEvent) => (
-                <EventCard event={relatedEvent} key={relatedEvent.id} />
+                <EventCard
+                  event={relatedEvent}
+                  key={relatedEvent.id}
+                  isAuthenticated={isAuthenticated}
+                  hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+                  initialIsRegistered={registeredSet.has(relatedEvent.id)}
+                />
               ))}
             </div>
           </section>

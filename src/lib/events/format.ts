@@ -112,6 +112,15 @@ export function getClubInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+export function isRegistrationDeadlinePassed(
+  registrationDeadline: string | null,
+  now: Date = new Date(),
+): boolean {
+  if (!registrationDeadline) return false;
+  const deadline = new Date(registrationDeadline);
+  return !Number.isNaN(deadline.getTime()) && now > deadline;
+}
+
 export function isRegistrationOpen(
   event: Pick<
     EventSummaryDto,
@@ -122,11 +131,8 @@ export function isRegistrationOpen(
   if (!event.registrationUrl) return false;
   if (event.publicationStatus !== "published") return false;
   if (event.lifecycle === "archived") return false;
-  if (event.registrationDeadline) {
-    const deadline = new Date(event.registrationDeadline);
-    if (!Number.isNaN(deadline.getTime()) && now > deadline) {
-      return false;
-    }
+  if (isRegistrationDeadlinePassed(event.registrationDeadline, now)) {
+    return false;
   }
   return true;
 }
