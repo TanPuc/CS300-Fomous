@@ -19,6 +19,7 @@ import TopNavbar from "../shared/TopNavbar";
 import EventCard from "./EventCard";
 import EventRegistrationSection from "../registration/EventRegistrationSection";
 import styles from "./EventDetails.module.css";
+import EventResourceCard from "./EventResourceCard";
 
 type EventDetailsProps = {
   event: EventDetailDto;
@@ -141,7 +142,10 @@ export default function EventDetails({
                 aria-labelledby="resources-title"
               >
                 <h2 id="resources-title">Resources &amp; materials</h2>
-                <ul className={styles.resourceList}>
+
+                <EventResourceCard resources={event.resources} />
+
+                {/* <ul className={styles.resourceList}>
                   {event.resources.map((resource) => (
                     <li className={styles.resourceItem} key={resource.id}>
                       <div className={styles.resourceMeta}>
@@ -164,7 +168,7 @@ export default function EventDetails({
                       )}
                     </li>
                   ))}
-                </ul>
+                </ul> */}
               </section>
             )}
 
