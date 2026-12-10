@@ -1026,3 +1026,35 @@ export async function ensureProfileFixtures(): Promise<Record<string, string>> {
     ),
   );
 }
+
+export async function mintAdminTestSession(input: {
+  sub: string;
+  email: string;
+  name: string;
+  offsetSeconds?: number;
+}): Promise<string> {
+  const secret = process.env.AUTH0_SECRET;
+  if (!secret) {
+    throw new Error("AUTH0_SECRET is not set.");
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  return generateSessionCookie(
+    {
+      user: {
+        sub: input.sub,
+        email: input.email,
+        name: input.name,
+        email_verified: true,
+      },
+      tokenSet: {
+        accessToken: "admin-fresh-fixture",
+        expiresAt: nowSec + 3600,
+      },
+      internal: {
+        sid: `fresh-${nowSec}`,
+        createdAt: nowSec + (input.offsetSeconds ?? 5),
+      },
+    },
+    { secret },
+  );
+}

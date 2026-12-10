@@ -22,8 +22,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // The avatar handler reads the session without rolling it on image requests.
+  // The avatar handler reads and validates the session in Node without rolling it on image requests.
   if (pathname === "/api/profile/avatar" && request.method === "GET") {
+    return NextResponse.next();
+  }
+
+  // Guard /auth/profile in Node (src/app/auth/profile/route.ts) against PostgreSQL status and revocation.
+  if (pathname === "/auth/profile") {
     return NextResponse.next();
   }
 
@@ -38,6 +43,8 @@ export async function middleware(request: NextRequest) {
   if (
     pathname === "/" ||
     pathname === "/register" ||
+    pathname === "/account-suspended" ||
+    pathname === "/session-expired" ||
     pathname === "/calendar" ||
     pathname === "/events" ||
     pathname.startsWith("/events/")

@@ -4,8 +4,9 @@ import {
   bindAuth0Profile,
   findProfileBySubject,
   promoteDefaultAdmin,
+  recordLastLoginIfNewer,
 } from "@/database/repositories/users";
-import { getDefaultAdminEmail } from "@/lib/rbac";
+import { getDefaultAdminEmail, isSessionRevoked } from "@/lib/rbac";
 
 export type AuthContext = Awaited<ReturnType<typeof getAuthContext>>;
 
@@ -16,6 +17,12 @@ export async function getAuthContext(request?: NextRequest) {
   if (!session?.user.sub) return { status: "guest", role: "guest" } as const;
 
   const identity = session.user;
+  const sessionCreatedAt =
+    typeof session.internal?.createdAt === "number" &&
+    Number.isFinite(session.internal.createdAt)
+      ? session.internal.createdAt
+      : null;
+
   const verifiedEmail =
     identity.email_verified === true ? identity.email?.trim() : undefined;
   const defaultAdmin = Boolean(
@@ -36,13 +43,41 @@ export async function getAuthContext(request?: NextRequest) {
     user.role !== "platform_admin" &&
     defaultAdmin &&
     verifiedEmail &&
-    user.email.toLowerCase() === verifiedEmail.toLowerCase()
+    user.email.toLowerCase() === verifiedEmail.toLowerCase() &&
+    !user.hasRoleAuditHistory
   ) {
     user = await promoteDefaultAdmin(identity.sub, verifiedEmail);
   }
 
-  if (!user?.active) return { status: "denied", role: "guest" } as const;
-  return { status: "active", role: user.role, user, identity } as const;
+  if (!user) return { status: "denied", role: "guest" } as const;
+  if (!user.active) return { status: "suspended", role: "guest" } as const;
+  if (isSessionRevoked(sessionCreatedAt, user.latestStatusChangeAt)) {
+    return { status: "revoked", role: "guest" } as const;
+  }
+
+  if (sessionCreatedAt !== null) {
+    const loginAt = new Date(sessionCreatedAt * 1000);
+    const recordedLoginMs =
+      user.lastLoginAt instanceof Date
+        ? user.lastLoginAt.getTime()
+        : user.lastLoginAt
+          ? Date.parse(user.lastLoginAt)
+          : NaN;
+    if (
+      !Number.isFinite(recordedLoginMs) ||
+      loginAt.getTime() > recordedLoginMs
+    ) {
+      await recordLastLoginIfNewer(user.id, loginAt);
+    }
+  }
+
+  return {
+    status: "active",
+    role: user.role,
+    user,
+    identity,
+    sessionCreatedAt,
+  } as const;
 }
 
 // Public event pages can still show their public content during a database error.
@@ -57,6 +92,6 @@ export async function getPublicViewer() {
 export async function requireCurrentDbUser(request: NextRequest) {
   const context = await getAuthContext(request);
   if (context.status === "guest") throw new Error("UNAUTHENTICATED");
-  if (context.status === "denied") throw new Error("FORBIDDEN");
+  if (context.status !== "active") throw new Error("FORBIDDEN");
   return context.user;
 }

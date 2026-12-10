@@ -3,6 +3,7 @@ import EventGrid from "@/components/events/EventGrid";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
 import { getPublicViewer } from "@/lib/current-user";
+import { enforceBrowserSession } from "@/server/authorization";
 
 export const instant = false;
 
@@ -26,6 +27,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   const initialTag = typeof tag === "string" ? tag : "all";
 
   const viewer = await getPublicViewer();
+  enforceBrowserSession(viewer);
   const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let initialRegisteredEventIds: string[] = [];

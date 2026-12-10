@@ -1,5 +1,6 @@
 export * from "./auth/password";
 export * from "./client";
+export * from "./repositories/admin-audit-logs";
 export * from "./repositories/calendar-connections";
 export * from "./repositories/calendar-event-links";
 export * from "./repositories/club-memberships";

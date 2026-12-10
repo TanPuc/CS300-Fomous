@@ -44,6 +44,45 @@ export function loginHref(returnTo: string) {
   return "/auth/login?" + new URLSearchParams({ returnTo });
 }
 
+export type SessionNoticePath = "/account-suspended" | "/session-expired";
+
+export function resolveAppBaseUrl(origin?: string) {
+  if (origin) return origin;
+  const configured = process.env.APP_BASE_URL?.split(",")
+    .map((entry) => entry.trim())
+    .find(Boolean);
+  return configured || "http://localhost:3000";
+}
+
+export function logoutHref(noticePath: SessionNoticePath, origin?: string) {
+  const returnTo = new URL(noticePath, resolveAppBaseUrl(origin)).toString();
+  return "/auth/logout?" + new URLSearchParams({ returnTo });
+}
+
+/**
+ * Auth0 session creation timestamps (`session.internal.createdAt`) have second
+ * granularity. Conservatively reject cookies issued in the same second as (or
+ * before) the latest status-changing audit entry.
+ */
+export function isSessionRevoked(
+  sessionCreatedAtSeconds: number | null | undefined,
+  latestStatusChangeAt: Date | string | null | undefined,
+): boolean {
+  if (!latestStatusChangeAt) return false;
+  const changeMs =
+    latestStatusChangeAt instanceof Date
+      ? latestStatusChangeAt.getTime()
+      : Date.parse(latestStatusChangeAt);
+  if (!Number.isFinite(changeMs)) return true;
+  if (
+    typeof sessionCreatedAtSeconds !== "number" ||
+    !Number.isFinite(sessionCreatedAtSeconds)
+  ) {
+    return true;
+  }
+  return sessionCreatedAtSeconds <= Math.floor(changeMs / 1000);
+}
+
 export function getDefaultAdminEmail() {
   return process.env.DEFAULT_ADMIN_EMAIL?.trim().toLowerCase() || undefined;
 }

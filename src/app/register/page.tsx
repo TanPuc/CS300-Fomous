@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import AuthScreen from "@/components/AuthScreen";
-import { auth0 } from "@/lib/auth0";
+import { getAuthContext } from "@/lib/current-user";
+import { enforceBrowserSession } from "@/server/authorization";
 
 export const instant = false;
 
@@ -10,7 +11,13 @@ export const metadata: Metadata = {
 };
 
 export default async function RegisterPage() {
-  const session = await auth0.getSession();
+  const context = await getAuthContext();
+  enforceBrowserSession(context);
 
-  return <AuthScreen email={session?.user.email} mode="register" />;
+  return (
+    <AuthScreen
+      email={context.status === "active" ? context.user.email : undefined}
+      mode="register"
+    />
+  );
 }

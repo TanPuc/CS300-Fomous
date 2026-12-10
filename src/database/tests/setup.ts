@@ -6,6 +6,7 @@ dotenv.config({ path: ".env.local" });
 dotenv.config();
 
 const TABLES = [
+  "admin_audit_logs",
   "calendar_event_links",
   "calendar_connections",
   "event_registrations",
