@@ -1,6 +1,9 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { afterAll, beforeEach } from "vitest";
 import { closeDb, getPool } from "../client";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 const TABLES = [
   "calendar_event_links",

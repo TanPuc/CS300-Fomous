@@ -1,26 +1,47 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { PROFILE_AVATAR_UPDATED } from "@/lib/profile";
 import styles from "./TopNavbar.module.css";
 import FomousWordmark from "./FomousWordmark";
 
 type TopNavbarProps = {
+  calendar?: boolean;
+  profile?: boolean;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
 };
 
 export default function TopNavbar({
+  calendar = false,
+  profile = false,
   searchValue,
   onSearchChange,
 }: TopNavbarProps) {
   const pathname = usePathname();
   const [localSearch, setLocalSearch] = useState(searchValue ?? "");
+  const [avatarRevision, setAvatarRevision] = useState(0);
+  const [failedAvatar, setFailedAvatar] = useState<number>();
   const value = onSearchChange ? searchValue ?? "" : localSearch;
 
-  const isFeed = pathname === "/events" || pathname.startsWith("/events/");
-  const isMyEvents = pathname === "/dashboard";
+  const currentPath = pathname ?? "";
+  const isCalendar = calendar || currentPath === "/calendar";
+  const isMyEvents = currentPath === "/dashboard";
+  const isProfile = profile || currentPath === "/profile";
+  const isFeed =
+    !isCalendar &&
+    !isMyEvents &&
+    !isProfile &&
+    (currentPath === "/events" || currentPath.startsWith("/events/"));
+
+  useEffect(() => {
+    const refreshAvatar = () => setAvatarRevision((revision) => revision + 1);
+    window.addEventListener(PROFILE_AVATAR_UPDATED, refreshAvatar);
+    return () => window.removeEventListener(PROFILE_AVATAR_UPDATED, refreshAvatar);
+  }, []);
 
   return (
     <header className={styles.header}>
@@ -36,13 +57,13 @@ export default function TopNavbar({
           >
             Feed
           </Link>
-          <span
-            className={styles.unavailableLink}
-            aria-disabled="true"
-            title="Calendar view is coming later."
+          <Link
+            className={isCalendar ? styles.currentLink : styles.link}
+            href="/calendar"
+            aria-current={isCalendar ? "page" : undefined}
           >
             Calendar
-          </span>
+          </Link>
           <Link
             className={isMyEvents ? styles.currentLink : styles.link}
             href="/dashboard"
@@ -53,7 +74,8 @@ export default function TopNavbar({
         </nav>
 
         <div className={styles.actions}>
-          <form className={styles.search} action="/events" method="get" role="search">
+          <form className={styles.search} action={calendar ? "/calendar" : "/events"} method="get" role="search"
+            onSubmit={calendar ? (event) => event.preventDefault() : undefined}>
             <span className={styles.searchIcon} aria-hidden="true" />
             <input
               type="search"
@@ -77,7 +99,25 @@ export default function TopNavbar({
             <span className={styles.notificationIcon} aria-hidden="true" />
             <span className={styles.notificationDot} aria-hidden="true" />
           </button>
-          <Link className={styles.avatar} href="/" aria-label="Sign in or view your account" />
+          <Link
+            className={styles.avatar}
+            href="/profile"
+            prefetch={false}
+            aria-current={isProfile ? "page" : undefined}
+            aria-label="Profile and account settings"
+          >
+            {failedAvatar !== avatarRevision && (
+              <Image
+                key={avatarRevision}
+                src={`/api/profile/avatar?fallback=1&v=${avatarRevision}`}
+                alt=""
+                width={40}
+                height={40}
+                unoptimized
+                onError={() => setFailedAvatar(avatarRevision)}
+              />
+            )}
+          </Link>
         </div>
       </div>
     </header>

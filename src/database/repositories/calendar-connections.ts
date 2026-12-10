@@ -228,13 +228,14 @@ export async function findCalendarConnectionCredentialsByUserAndProvider(
 export async function upsertCalendarConnection(
   input: CreateCalendarConnectionInput,
 ): Promise<PublicCalendarConnection> {
+  const provider = input.provider ?? "google";
   const [existing] = await db
     .select({ id: calendarConnections.id })
     .from(calendarConnections)
     .where(
       and(
         eq(calendarConnections.userId, input.userId),
-        eq(calendarConnections.provider, input.provider),
+        eq(calendarConnections.provider, provider),
       ),
     )
     .limit(1);

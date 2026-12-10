@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { demoEvents, type DemoEvent } from "@/lib/demo-events";
+import { useState } from "react";
+import Link from "next/link";
+import { useEventFilters } from "@/hooks/useEventFilters";
+import { useEvents } from "@/hooks/useEvents";
+import type { EventSortOption } from "@/lib/events/types";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import EventCard from "./EventCard";
@@ -10,74 +13,47 @@ import styles from "./EventGrid.module.css";
 
 type EventGridProps = {
   initialSearch?: string;
+  initialClub?: string;
+  initialTag?: string;
 };
 
-type SortOrder = "soonest" | "latest" | "title";
+const PAGE_SIZE = 6;
+const SKELETON_COUNT = 6;
 
-const pageSize = 6;
-
-export default function EventGrid({ initialSearch = "" }: EventGridProps) {
+export default function EventGrid({
+  initialSearch = "",
+  initialClub = "all",
+  initialTag = "all",
+}: EventGridProps) {
   const [search, setSearch] = useState(initialSearch);
   const [period, setPeriod] = useState<EventPeriod>("upcoming");
-  const [tag, setTag] = useState("all");
+  const [tag, setTag] = useState(initialTag || "all");
   const [dateWindow, setDateWindow] = useState<DateWindow>("all");
-  const [club, setClub] = useState("all");
+  const [club, setClub] = useState(initialClub || "all");
   const [drlOnly, setDrlOnly] = useState(false);
-  const [sortOrder, setSortOrder] = useState<SortOrder>("soonest");
+  const [sortOrder, setSortOrder] = useState<EventSortOption>("soonest");
   const [page, setPage] = useState(1);
 
-  const tags = useMemo(
-    () => Array.from(new Set(demoEvents.flatMap((event) => event.tags.filter((item) => item !== "DRL")))).sort(),
-    [],
-  );
-  const clubs = useMemo(
-    () => Array.from(new Set(demoEvents.map((event) => event.club))).sort(),
-    [],
-  );
+  const {
+    tags,
+    clubs,
+    isLoading: isLoadingFilterOptions,
+  } = useEventFilters();
 
-  const filteredEvents = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const days = dateWindow === "week" ? 7 : dateWindow === "month" ? 30 : null;
+  const { events, meta, isLoading, error, refetch } = useEvents({
+    keyword: search,
+    lifecycle: period,
+    tag,
+    club,
+    drlOnly,
+    dateWindow,
+    sort: sortOrder,
+    page,
+    limit: PAGE_SIZE,
+  });
 
-    const matches = demoEvents.filter((event) => {
-      if (period !== "all" && event.status !== period) return false;
-      if (tag !== "all" && !event.tags.includes(tag)) return false;
-      if (club !== "all" && event.club !== club) return false;
-      if (drlOnly && !event.drl) return false;
-
-      if (days !== null) {
-        const eventDate = new Date(event.dateISO + "T00:00:00");
-        const daysFromToday = Math.ceil((eventDate.getTime() - today.getTime()) / 86_400_000);
-        if (daysFromToday < 0 || daysFromToday > days) return false;
-      }
-
-      if (normalizedSearch) {
-        const searchable = [
-          event.title,
-          event.category,
-          event.club,
-          event.format,
-          event.location,
-          ...event.tags,
-        ].join(" ").toLocaleLowerCase();
-        if (!searchable.includes(normalizedSearch)) return false;
-      }
-
-      return true;
-    });
-
-    return matches.sort((a, b) => {
-      if (sortOrder === "latest") return b.dateISO.localeCompare(a.dateISO);
-      if (sortOrder === "title") return a.title.localeCompare(b.title);
-      return a.dateISO.localeCompare(b.dateISO);
-    });
-  }, [club, dateWindow, drlOnly, period, search, sortOrder, tag]);
-
-  const pageCount = Math.max(1, Math.ceil(filteredEvents.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const pageEvents = filteredEvents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageCount = Math.max(1, meta.totalPages);
+  const currentPage = Math.min(meta.page || page, pageCount);
 
   const clearFilters = () => {
     setSearch("");
@@ -95,7 +71,6 @@ export default function EventGrid({ initialSearch = "" }: EventGridProps) {
     setPage(1);
   };
 
-
   return (
     <div className={styles.page}>
       <TopNavbar
@@ -111,28 +86,23 @@ export default function EventGrid({ initialSearch = "" }: EventGridProps) {
           <div className={styles.headingGroup}>
             <h1>Discover events</h1>
             <p>Every club event, seminar and workshop at HCMUS in one feed.</p>
-            <p className={styles.previewNote}>
-              Preview data · These listings are examples while live event information is being connected.
-            </p>
           </div>
 
           <div className={styles.toolbarControls}>
             <div className={styles.viewSwitch} aria-label="Event view">
-              <span className={styles.viewActive} aria-current="page">Grid</span>
-              <span
-                className={styles.viewUnavailable}
-                aria-disabled="true"
-                title="Calendar view is coming later."
-              >
-                Calendar
+              <span className={styles.viewActive} aria-current="page">
+                Grid
               </span>
+              <Link className={styles.viewLink} href="/calendar">
+                Calendar
+              </Link>
             </div>
             <label className={styles.sortControl}>
               <span>Sort</span>
               <select
                 value={sortOrder}
                 onChange={(event) => {
-                  setSortOrder(event.currentTarget.value as SortOrder);
+                  setSortOrder(event.currentTarget.value as EventSortOption);
                   setPage(1);
                 }}
                 aria-label="Sort events"
@@ -153,17 +123,36 @@ export default function EventGrid({ initialSearch = "" }: EventGridProps) {
           period={period}
           club={club}
           drlOnly={drlOnly}
-          onTagChange={(value) => { setTag(value); setPage(1); }}
-          onDateWindowChange={(value) => { setDateWindow(value); setPage(1); }}
+          isLoadingOptions={isLoadingFilterOptions}
+          onTagChange={(value) => {
+            setTag(value);
+            setPage(1);
+          }}
+          onDateWindowChange={(value) => {
+            setDateWindow(value);
+            setPage(1);
+          }}
           onPeriodChange={changePeriod}
-          onClubChange={(value) => { setClub(value); setPage(1); }}
-          onDrlChange={() => { setDrlOnly((current) => !current); setPage(1); }}
+          onClubChange={(value) => {
+            setClub(value);
+            setPage(1);
+          }}
+          onDrlChange={() => {
+            setDrlOnly((current) => !current);
+            setPage(1);
+          }}
           onClear={clearFilters}
         />
 
-        <div className={styles.statusTabs} role="tablist" aria-label="Event time period">
+        <div
+          className={styles.statusTabs}
+          role="tablist"
+          aria-label="Event time period"
+        >
           <button
-            className={period === "upcoming" ? styles.statusTabActive : styles.statusTab}
+            className={
+              period === "upcoming" ? styles.statusTabActive : styles.statusTab
+            }
             type="button"
             role="tab"
             aria-selected={period === "upcoming"}
@@ -172,45 +161,87 @@ export default function EventGrid({ initialSearch = "" }: EventGridProps) {
             Upcoming
           </button>
           <button
-            className={period === "happening" ? styles.statusTabActive : styles.statusTab}
+            className={
+              period === "happening_now"
+                ? styles.statusTabActive
+                : styles.statusTab
+            }
             type="button"
             role="tab"
-            aria-selected={period === "happening"}
-            onClick={() => changePeriod("happening")}
+            aria-selected={period === "happening_now"}
+            onClick={() => changePeriod("happening_now")}
           >
             <span className={styles.liveDot} aria-hidden="true" />
             Happening Now
           </button>
           <button
-            className={period === "past" ? styles.statusTabActive : styles.statusTab}
+            className={
+              period === "archived" ? styles.statusTabActive : styles.statusTab
+            }
             type="button"
             role="tab"
-            aria-selected={period === "past"}
-            onClick={() => changePeriod("past")}
+            aria-selected={period === "archived"}
+            onClick={() => changePeriod("archived")}
           >
             Past
           </button>
           <span className={styles.resultCount} aria-live="polite">
-            {filteredEvents.length} events
+            {isLoading
+              ? "Loading events..."
+              : `${meta.total} ${meta.total === 1 ? "event" : "events"}`}
           </span>
         </div>
 
-        {pageEvents.length > 0 ? (
+        {isLoading ? (
+          <div
+            className={styles.eventGrid}
+            aria-busy="true"
+            aria-label="Loading events"
+          >
+            {Array.from({ length: SKELETON_COUNT }, (_, idx) => (
+              <div className={styles.skeletonCard} key={idx} aria-hidden="true">
+                <div className={styles.skeletonBanner} />
+                <div className={styles.skeletonBody}>
+                  <div className={styles.skeletonRow}>
+                    <span className={styles.skeletonPill} />
+                    <span className={styles.skeletonPill} />
+                  </div>
+                  <div className={styles.skeletonTitle} />
+                  <div className={styles.skeletonLine} />
+                  <div className={styles.skeletonLineShort} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <section className={styles.errorState} role="alert">
+            <span className={styles.errorMark} aria-hidden="true">
+              !
+            </span>
+            <h2>Unable to load events</h2>
+            <p>{error}</p>
+            <button type="button" onClick={refetch}>
+              Try again
+            </button>
+          </section>
+        ) : events.length > 0 ? (
           <div className={styles.eventGrid}>
-            {pageEvents.map((event: DemoEvent) => (
-              <EventCard event={event} key={event.slug} />
+            {events.map((event) => (
+              <EventCard event={event} key={event.id} />
             ))}
           </div>
         ) : (
           <section className={styles.emptyState} aria-live="polite">
             <span className={styles.emptyMark} aria-hidden="true" />
             <h2>No events found</h2>
-            <p>Try removing a filter to see more events.</p>
-            <button type="button" onClick={clearFilters}>Clear filters</button>
+            <p>Try removing a filter or switching time periods to see more events.</p>
+            <button type="button" onClick={clearFilters}>
+              Clear filters
+            </button>
           </section>
         )}
 
-        {filteredEvents.length > pageSize && (
+        {!isLoading && !error && meta.total > PAGE_SIZE && (
           <nav className={styles.pagination} aria-label="Event pages">
             <button
               type="button"
@@ -220,22 +251,28 @@ export default function EventGrid({ initialSearch = "" }: EventGridProps) {
             >
               ‹
             </button>
-            {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
-              <button
-                className={pageNumber === currentPage ? styles.pageActive : ""}
-                type="button"
-                aria-current={pageNumber === currentPage ? "page" : undefined}
-                key={pageNumber}
-                onClick={() => setPage(pageNumber)}
-              >
-                {pageNumber}
-              </button>
-            ))}
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map(
+              (pageNumber) => (
+                <button
+                  className={
+                    pageNumber === currentPage ? styles.pageActive : ""
+                  }
+                  type="button"
+                  aria-current={pageNumber === currentPage ? "page" : undefined}
+                  key={pageNumber}
+                  onClick={() => setPage(pageNumber)}
+                >
+                  {pageNumber}
+                </button>
+              ),
+            )}
             <button
               type="button"
               aria-label="Next page"
               disabled={currentPage === pageCount}
-              onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+              onClick={() =>
+                setPage((value) => Math.min(pageCount, value + 1))
+              }
             >
               ›
             </button>

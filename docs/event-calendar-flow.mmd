@@ -1,0 +1,15 @@
+flowchart TD
+    feed["Open Calendar from the feed"] --> month["Show the current campus month"]
+    month --> load["Load published events overlapping the visible dates"]
+    load --> result{"Load result"}
+    result -->|"Events"| render["Place event blocks and flag overlaps"]
+    result -->|"Empty"| empty["Keep the calendar visible and explain the empty result"]
+    result -->|"Error"| retry["Retry the current window"]
+    retry --> load
+    render --> change["Change view, date, search, or tags"]
+    empty --> change
+    change --> load
+    render --> preview["Hover, focus, or select an event for a quick preview"]
+    preview --> details["Open full event details"]
+    preview --> register["Open registration when available"]
+    details --> back["Return to the same calendar view and date"]

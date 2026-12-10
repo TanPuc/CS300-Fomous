@@ -12,8 +12,15 @@
     {
       "idx": 1,
       "version": "7",
-      "when": 1796619337293,
-      "tag": "0001_overconfident_edwin_jarvis",
+      "when": 1796709709949,
+      "tag": "0001_user_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796877692852,
+      "tag": "0002_event_registrations",
       "breakpoints": true
     }
   ]

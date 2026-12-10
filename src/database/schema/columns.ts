@@ -9,3 +9,9 @@ export const citext = customType<{ data: string; driverData: string }>({
     return "citext";
   },
 });
+
+export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});

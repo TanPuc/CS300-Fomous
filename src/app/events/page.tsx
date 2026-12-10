@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import EventGrid from "@/components/events/EventGrid";
 
 export const instant = false;
@@ -9,12 +10,33 @@ export const metadata: Metadata = {
 };
 
 type EventsPageProps = {
-  searchParams: Promise<{ q?: string | string[] }>;
+  searchParams: Promise<{
+    q?: string | string[];
+    club?: string | string[];
+    tag?: string | string[];
+  }>;
 };
 
-export default async function EventsPage({ searchParams }: EventsPageProps) {
-  const { q } = await searchParams;
+async function EventsFeedLoader({ searchParams }: EventsPageProps) {
+  const { q, club, tag } = await searchParams;
   const initialSearch = typeof q === "string" ? q : "";
+  const initialClub = typeof club === "string" ? club : "all";
+  const initialTag = typeof tag === "string" ? tag : "all";
 
-  return <EventGrid initialSearch={initialSearch} />;
+  return (
+    <EventGrid
+      key={`${initialSearch}|${initialClub}|${initialTag}`}
+      initialSearch={initialSearch}
+      initialClub={initialClub}
+      initialTag={initialTag}
+    />
+  );
+}
+
+export default function EventsPage({ searchParams }: EventsPageProps) {
+  return (
+    <Suspense fallback={<EventGrid key="fallback" />}>
+      <EventsFeedLoader searchParams={searchParams} />
+    </Suspense>
+  );
 }
