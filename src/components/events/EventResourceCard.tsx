@@ -143,9 +143,14 @@ function PhotoVideoLightbox({
         {(currentResource.title || currentResource.description) && (
           <div className="text-center max-w-2xl space-y-1">
             {currentResource.title && (
-              <p className="text-sm font-medium text-white">
+              <a
+                className={styles.resourceActionLink}
+                href={currentResource.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {currentResource.title}
-              </p>
+              </a>
             )}
             {currentResource.description && (
               <p className="text-sm text-white/80">
