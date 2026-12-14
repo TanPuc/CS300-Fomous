@@ -10,6 +10,7 @@ export * from "./events";
 export * from "./feed-fetch-checkpoints";
 export * from "./feed-fetch-runs";
 export * from "./subscriptions";
+export * from "./tag-subscriptions";
 export * from "./tags";
 export * from "./types";
 export * from "./users";

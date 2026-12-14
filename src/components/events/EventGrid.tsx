@@ -4,10 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { useEventFilters } from "@/hooks/useEventFilters";
 import { useEvents } from "@/hooks/useEvents";
+import { useTagSubscriptions } from "@/hooks/useTagSubscriptions";
 import type { EventSortOption } from "@/lib/events/types";
 import type { AppRole } from "@/lib/rbac";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
+import { SubscriptionToast } from "../subscriptions/SubscriptionToast";
 import EventCard from "./EventCard";
 import EventFilters, { type DateWindow, type EventPeriod } from "./EventFilters";
 import styles from "./EventGrid.module.css";
@@ -20,6 +22,7 @@ type EventGridProps = {
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialRegisteredEventIds?: string[];
+  initialFollowedTagIds?: string[];
 };
 
 const PAGE_SIZE = 6;
@@ -33,10 +36,18 @@ export default function EventGrid({
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialRegisteredEventIds = [],
+  initialFollowedTagIds = [],
 }: EventGridProps) {
   const [registeredEventIds, setRegisteredEventIds] = useState(
     () => new Set(initialRegisteredEventIds),
   );
+  const {
+    followedTagIds,
+    pendingTagIds,
+    toast,
+    dismissToast,
+    toggleTagFollow,
+  } = useTagSubscriptions(initialFollowedTagIds, isAuthenticated);
   const [search, setSearch] = useState(initialSearch);
   const [period, setPeriod] = useState<EventPeriod>("upcoming");
   const [tag, setTag] = useState(initialTag || "all");
@@ -246,6 +257,9 @@ export default function EventGrid({
                 isAuthenticated={isAuthenticated}
                 hasGoogleCalendarLinked={hasGoogleCalendarLinked}
                 initialIsRegistered={registeredEventIds.has(event.id)}
+                followedTagIds={followedTagIds}
+                pendingTagIds={pendingTagIds}
+                onToggleTag={toggleTagFollow}
                 onRegistered={(eventId) =>
                   setRegisteredEventIds((prev) => new Set(prev).add(eventId))
                 }
@@ -310,6 +324,7 @@ export default function EventGrid({
       </main>
 
       <SiteFooter />
+      <SubscriptionToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }

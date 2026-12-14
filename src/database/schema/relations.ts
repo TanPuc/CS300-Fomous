@@ -12,6 +12,7 @@ import { feedFetchCheckpoints } from "./feed-fetch-checkpoints";
 import { feedFetchRuns } from "./feed-fetch-runs";
 import { tags } from "./tags";
 import { userClubSubscriptions } from "./user-club-subscriptions";
+import { userTagSubscriptions } from "./user-tag-subscriptions";
 import { users } from "./users";
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -24,6 +25,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   createdEvents: many(events, { relationName: "events_created_by" }),
   addedEventResources: many(eventResources),
   clubSubscriptions: many(userClubSubscriptions),
+  tagSubscriptions: many(userTagSubscriptions),
   calendarConnections: many(calendarConnections),
   createdFeedCheckpoints: many(feedFetchCheckpoints),
   createdTags: many(tags),
@@ -77,6 +79,7 @@ export const tagsRelations = relations(tags, ({ one, many }) => ({
     references: [users.id],
   }),
   eventTags: many(eventTags),
+  subscriptions: many(userTagSubscriptions),
 }));
 
 export const eventsRelations = relations(events, ({ one, many }) => ({
@@ -129,6 +132,20 @@ export const userClubSubscriptionsRelations = relations(
     club: one(clubs, {
       fields: [userClubSubscriptions.clubId],
       references: [clubs.id],
+    }),
+  }),
+);
+
+export const userTagSubscriptionsRelations = relations(
+  userTagSubscriptions,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userTagSubscriptions.userId],
+      references: [users.id],
+    }),
+    tag: one(tags, {
+      fields: [userTagSubscriptions.tagId],
+      references: [tags.id],
     }),
   }),
 );

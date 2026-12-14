@@ -62,6 +62,7 @@ describe("migrations and schema", () => {
       "feed_fetch_runs",
       "tags",
       "user_club_subscriptions",
+      "user_tag_subscriptions",
       "users",
     ]);
 

@@ -15,6 +15,7 @@ const TABLES = [
   "events",
   "club_memberships",
   "user_club_subscriptions",
+  "user_tag_subscriptions",
   "feed_fetch_runs",
   "feed_fetch_checkpoints",
   "tags",

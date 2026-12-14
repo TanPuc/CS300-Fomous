@@ -314,11 +314,20 @@
   font-size: 13px;
   color: #525b68;
 }
+.previewClubLink {
+  color: #003f88;
+  font-weight: 600;
+  text-decoration: none;
+}
+.previewClubLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .tags {
-  gap: 4px;
+  gap: 6px;
   margin: 10px 0;
 }
-.tags span {
+.tags .staticTag {
   border-radius: 12px;
   background: #eef1f4;
   color: #39414c;

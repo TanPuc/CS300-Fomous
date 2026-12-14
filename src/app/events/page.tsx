@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import EventGrid from "@/components/events/EventGrid";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
+import { listFollowedTagIds } from "@/database/repositories/tag-subscriptions";
 import { getPublicViewer } from "@/lib/current-user";
 import { enforceBrowserSession } from "@/server/authorization";
 
@@ -31,15 +32,18 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let initialRegisteredEventIds: string[] = [];
+  let initialFollowedTagIds: string[] = [];
 
   if (viewer.status === "active") {
     try {
-      const [connection, registeredIds] = await Promise.all([
+      const [connection, registeredIds, followedTagIds] = await Promise.all([
         findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
         listActiveRegisteredEventIds(viewer.user.id),
+        listFollowedTagIds(viewer.user.id),
       ]);
       hasGoogleCalendarLinked = Boolean(connection);
       initialRegisteredEventIds = registeredIds;
+      initialFollowedTagIds = followedTagIds;
     } catch {
       // Public browsing remains available if account data can't be loaded.
     }
@@ -55,6 +59,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
       isAuthenticated={isAuthenticated}
       hasGoogleCalendarLinked={hasGoogleCalendarLinked}
       initialRegisteredEventIds={initialRegisteredEventIds}
+      initialFollowedTagIds={initialFollowedTagIds}
     />
   );
 }

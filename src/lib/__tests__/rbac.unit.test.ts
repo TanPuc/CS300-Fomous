@@ -129,23 +129,23 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("RBAC policy", () => {
   it.each([
-    ["guest", "Guest", ["/events", "/calendar"], [false, false, false]],
+    ["guest", "Guest", ["/events", "/calendar", "/subscriptions"], [false, false, false]],
     [
       "student",
       "Student",
-      ["/events", "/calendar", "/dashboard"],
+      ["/events", "/calendar", "/subscriptions", "/dashboard"],
       [true, false, false],
     ],
     [
       "club_organizer",
       "Organizer",
-      ["/events", "/calendar", "/dashboard", "/organizer"],
+      ["/events", "/calendar", "/subscriptions", "/dashboard", "/organizer"],
       [true, true, false],
     ],
     [
       "platform_admin",
       "Admin",
-      ["/events", "/calendar", "/dashboard", "/organizer", "/admin"],
+      ["/events", "/calendar", "/subscriptions", "/dashboard", "/organizer", "/admin"],
       [true, true, true],
     ],
   ] as const)(
@@ -398,6 +398,25 @@ describe("page, API, profile, and logout authorization", () => {
       ),
     );
     expect(apiResponse.status).toBe(401);
+
+    for (const publicPath of [
+      "/subscriptions",
+      "/clubs/coding-club",
+      "/api/clubs",
+      "/api/clubs/coding-club",
+    ]) {
+      const publicRes = await middleware(
+        new NextRequest(`http://localhost${publicPath}`),
+      );
+      expect(publicRes.status).toBe(200);
+    }
+
+    const subApiRes = await middleware(
+      new NextRequest("http://localhost/api/subscriptions/clubs", {
+        method: "POST",
+      }),
+    );
+    expect(subApiRes.status).toBe(401);
   });
 });
 

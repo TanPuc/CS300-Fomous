@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { db } from "../client";
 import {
   userClubSubscriptions,
@@ -131,6 +131,49 @@ export async function updateSubscription(
     )
     .returning();
   return updated ?? null;
+}
+
+export async function listUserClubSubscriptions(
+  userId: string,
+): Promise<UserClubSubscription[]> {
+  return db
+    .select()
+    .from(userClubSubscriptions)
+    .where(eq(userClubSubscriptions.userId, userId))
+    .orderBy(desc(userClubSubscriptions.subscribedAt));
+}
+
+export async function listSubscribedClubIds(
+  userId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ clubId: userClubSubscriptions.clubId })
+    .from(userClubSubscriptions)
+    .where(eq(userClubSubscriptions.userId, userId));
+  return rows.map((row) => row.clubId);
+}
+
+export async function countSubscribersByClubIds(
+  clubIds: string[],
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (clubIds.length === 0) {
+    return result;
+  }
+
+  const rows = await db
+    .select({
+      clubId: userClubSubscriptions.clubId,
+      value: count(),
+    })
+    .from(userClubSubscriptions)
+    .where(inArray(userClubSubscriptions.clubId, clubIds))
+    .groupBy(userClubSubscriptions.clubId);
+
+  for (const row of rows) {
+    result.set(row.clubId, Number(row.value));
+  }
+  return result;
 }
 
 export async function hardDeleteSubscription(

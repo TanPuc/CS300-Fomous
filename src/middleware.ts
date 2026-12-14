@@ -14,9 +14,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Public read-only event API endpoints (always return JSON, never HTML redirects).
+  // Public read-only event and club API endpoints (always return JSON, never HTML redirects).
   if (
-    (pathname === "/api/events" || pathname.startsWith("/api/events/")) &&
+    (pathname === "/api/events" ||
+      pathname.startsWith("/api/events/") ||
+      pathname === "/api/clubs" ||
+      pathname.startsWith("/api/clubs/")) &&
     (request.method === "GET" || request.method === "OPTIONS")
   ) {
     return NextResponse.next();
@@ -46,6 +49,9 @@ export async function middleware(request: NextRequest) {
     pathname === "/account-suspended" ||
     pathname === "/session-expired" ||
     pathname === "/calendar" ||
+    pathname === "/subscriptions" ||
+    pathname === "/clubs" ||
+    pathname.startsWith("/clubs/") ||
     pathname === "/events" ||
     pathname.startsWith("/events/")
   ) {

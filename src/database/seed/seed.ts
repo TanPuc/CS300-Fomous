@@ -20,6 +20,8 @@ import {
   findUserByEmail,
   listEventResources,
   upsertSubscription,
+  upsertTagSubscription,
+  updateClub,
   updateUser,
   verifyClub,
 } from "../repositories";
@@ -53,6 +55,7 @@ async function ensureVerifiedClub(
   input: {
     name: string;
     slug: string;
+    category: string;
     description: string;
     contactEmail: string;
     websiteUrl: string;
@@ -70,8 +73,13 @@ async function ensureVerifiedClub(
       verifiedAt: new Date(),
       createdBy: organizerId,
     });
-  } else if (club.status !== "verified") {
-    club = (await verifyClub(club.id, adminId)) ?? club;
+  } else {
+    if (club.status !== "verified") {
+      club = (await verifyClub(club.id, adminId)) ?? club;
+    }
+    if (!club.category && input.category) {
+      club = (await updateClub(club.id, { category: input.category })) ?? club;
+    }
   }
 
   const membership = await findClubMembership(club.id, organizerId);
@@ -160,6 +168,7 @@ async function seed() {
     {
       name: "Coding Club",
       slug: "coding-club",
+      category: "Technology",
       description:
         "Software engineering workshops, open-source sprints, and hackathons for HCMUS students.",
       contactEmail: "coding@fomous.local",
@@ -169,6 +178,7 @@ async function seed() {
     {
       name: "Career Club",
       slug: "career-club",
+      category: "Career",
       description:
         "Industry seminars, CV clinics, and alumni career panels connecting students with tech employers.",
       contactEmail: "career@fomous.local",
@@ -178,6 +188,7 @@ async function seed() {
     {
       name: "Volunteer Club",
       slug: "volunteer-club",
+      category: "Volunteering",
       description:
         "Campus community service drives, orientation support, and social impact initiatives.",
       contactEmail: "volunteer@fomous.local",
@@ -187,6 +198,7 @@ async function seed() {
     {
       name: "Design Club",
       slug: "design-club",
+      category: "Arts & Design",
       description:
         "UI/UX design jams, accessibility critiques, and creative studio cohorts.",
       contactEmail: "design@fomous.local",
@@ -196,6 +208,7 @@ async function seed() {
     {
       name: "Robotics Club",
       slug: "robotics-club",
+      category: "Technology",
       description:
         "Embedded systems, autonomous rovers, and hardware prototyping open labs.",
       contactEmail: "robotics@fomous.local",
@@ -205,6 +218,7 @@ async function seed() {
     {
       name: "HCMUS Research",
       slug: "hcmus-research",
+      category: "Academic",
       description:
         "Undergraduate research showcases, paper reading circles, and academic colloquia.",
       contactEmail: "research@fomous.local",
@@ -542,6 +556,13 @@ async function seed() {
   const codingClub = clubMap.get("coding-club");
   if (codingClub) {
     await upsertSubscription({ userId: student.id, clubId: codingClub.id });
+  }
+
+  for (const tagSlug of ["drl", "workshop"]) {
+    const tag = tagMap.get(tagSlug);
+    if (tag) {
+      await upsertTagSubscription({ userId: student.id, tagId: tag.id });
+    }
   }
 
   for (const fetchTime of ["05:00", "12:00", "18:00"]) {
