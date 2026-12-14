@@ -278,7 +278,7 @@ describe("Profile and account settings", () => {
     cy.screenshot("profile-desktop", { capture: "viewport" });
   });
 
-  for (const account of ["unverified", "conflict", "inactive"]) {
+  for (const account of ["unverified", "conflict"]) {
     it("prevents profile access for " + account, () => {
       signIn(account);
       cy.visit("/profile");
@@ -286,4 +286,40 @@ describe("Profile and account settings", () => {
       cy.contains("button", "Save changes").should("not.exist");
     });
   }
+
+  it("redirects suspended accounts through /auth/logout to /account-suspended and blocks APIs", () => {
+    signIn("inactive");
+    cy.intercept("GET", "/auth/logout*", {
+      statusCode: 200,
+      body: "logout intercepted",
+    }).as("suspendedProfileLogout");
+    cy.visit("/profile");
+    cy.wait("@suspendedProfileLogout")
+      .its("request.url")
+      .then((url) => {
+        expect(decodeURIComponent(url)).to.include("/account-suspended");
+      });
+    cy.intercept("GET", "/auth/logout*", {
+      statusCode: 200,
+      body: "logout intercepted",
+    }).as("suspendedEventsLogout");
+    cy.visit("/events");
+    cy.wait("@suspendedEventsLogout")
+      .its("request.url")
+      .then((url) => {
+        expect(decodeURIComponent(url)).to.include("/account-suspended");
+      });
+    cy.request({ url: "/auth/profile", failOnStatusCode: false }).should(
+      (res) => {
+        expect(res.status).to.equal(403);
+        expect(res.body.error.code).to.equal("ACCOUNT_SUSPENDED");
+      },
+    );
+    cy.request({ url: "/api/profile/avatar", failOnStatusCode: false })
+      .its("status")
+      .should("eq", 403);
+    cy.visit("/account-suspended");
+    cy.get('[role="alert"]').should("be.visible");
+    cy.contains("a", "Browse public events").should("have.attr", "href", "/events");
+  });
 });

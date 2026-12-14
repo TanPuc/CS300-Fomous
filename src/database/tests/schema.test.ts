@@ -49,6 +49,7 @@ describe("migrations and schema", () => {
        order by table_name`,
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      "admin_audit_logs",
       "calendar_connections",
       "calendar_event_links",
       "club_memberships",
@@ -70,6 +71,7 @@ describe("migrations and schema", () => {
        order by typname`,
     );
     expect(enums.rows.map((row) => row.typname)).toEqual([
+      "admin_audit_action",
       "calendar_provider",
       "calendar_sync_status",
       "club_status",

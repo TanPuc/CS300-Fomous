@@ -93,6 +93,16 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 > **Tip:** If you only want to browse public pages (like `/events` or `/calendar`) without setting up a real Auth0 tenant yet, you can still use placeholder values for `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, and `AUTH0_CLIENT_SECRET`, along with any 64-character hex string for `AUTH0_SECRET`. Real Auth0 credentials are required only to complete the hosted login/signup flow.
 
+### Auth0 Allowed Logout URLs
+
+Before enabling the Admin Dashboard or testing account suspension/reactivation with Auth0, add these exact post-logout URLs (for every origin in `APP_BASE_URL`) to **Allowed Logout URLs** in your Auth0 Application settings:
+
+- `http://localhost:3000`
+- `http://localhost:3000/account-suspended`
+- `http://localhost:3000/session-expired`
+
+For staging or production deployments, register the matching `<APP_BASE_URL>`, `<APP_BASE_URL>/account-suspended`, and `<APP_BASE_URL>/session-expired` URLs.
+
 ---
 
 ## 4. Set Up the Local Database

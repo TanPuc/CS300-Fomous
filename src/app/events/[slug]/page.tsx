@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import EventDetails from "@/components/events/EventDetails";
 import { getPublicViewer } from "@/lib/current-user";
+import { enforceBrowserSession } from "@/server/authorization";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
 import { EventService } from "@/server/event/eventService";
@@ -40,6 +41,7 @@ async function EventDetailLoader({ params }: EventPageProps) {
   }
 
   const viewer = await getPublicViewer();
+  enforceBrowserSession(viewer);
   const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let registeredEventIds: string[] = [];

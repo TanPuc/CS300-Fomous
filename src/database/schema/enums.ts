@@ -49,6 +49,13 @@ export const feedRunStatusEnum = pgEnum("feed_run_status", [
   "failed",
 ]);
 
+export const adminAuditActionEnum = pgEnum("admin_audit_action", [
+  "role_changed",
+  "account_suspended",
+  "account_reactivated",
+  "role_and_status_changed",
+]);
+
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type ClubStatus = (typeof clubStatusEnum.enumValues)[number];
 export type EventPublicationStatus =
@@ -61,3 +68,4 @@ export type CalendarProvider = (typeof calendarProviderEnum.enumValues)[number];
 export type CalendarSyncStatus =
   (typeof calendarSyncStatusEnum.enumValues)[number];
 export type FeedRunStatus = (typeof feedRunStatusEnum.enumValues)[number];
+export type AdminAuditAction = (typeof adminAuditActionEnum.enumValues)[number];

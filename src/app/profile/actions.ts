@@ -33,7 +33,11 @@ export async function saveProfile(
   const context = await getAuthContext();
   if (context.status === "guest")
     return { message: "Sign in again to save your profile." };
-  if (context.status === "denied")
+  if (context.status === "suspended")
+    return { message: "Your account has been suspended." };
+  if (context.status === "revoked")
+    return { message: "Your session has expired. Sign in again to save your profile." };
+  if (context.status !== "active")
     return { message: "Your sign-in cannot update this profile." };
 
   const fields = { fullName: "", studentId: "" };
