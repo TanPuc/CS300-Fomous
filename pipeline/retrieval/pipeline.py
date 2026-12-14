@@ -1,7 +1,7 @@
 import logging
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha1
 from pathlib import Path
 
@@ -26,18 +26,20 @@ def _lastmod(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
 
 
-def select_new(refs: list[PostRef], known: dict[str, str | None])
- -> list[PostRef]:
-    selected = []
+def select_new(
+    refs: list[PostRef], known: dict[str, str | None], now: datetime
+) -> list[PostRef]:
+    cutoff = now - timedelta(days=config.LOOKBACK_DAYS)
+    selected: list[tuple[datetime, PostRef]] = []
     for ref in refs:
-        if ref.url not in known:
-            selected.append(ref)
-            continue
         current = _lastmod(ref.lastmod)
-        previous = _lastmod(known[ref.url])
-        if current is not None and (previous is None or current > previous):
-            selected.append(ref)
-    return selected
+        if current is None or not cutoff <= current <= now:
+            continue
+        previous = _lastmod(known.get(ref.url))
+        if previous is None or current > previous:
+            selected.append((current, ref))
+    selected.sort(key=lambda item: item[0], reverse=True)
+    return [ref for _, ref in selected]
 
 
 def run(
@@ -46,8 +48,9 @@ def run(
     connection: sqlite3.Connection,
     raw_dir: str,
     limit: int | None = None,
-) -> tuple[int, list[PostRef], int]:
+) -> int:
     start = time.monotonic()
+    now = datetime.now(timezone.utc)
     discovered = 0
     candidates: list[PostRef] = []
     new: list[PostRef] = []
@@ -66,13 +69,9 @@ def run(
         errors += 1
     else:
         known = db.known_posts(connection, adapter.name)
-        new = select_new(candidates, known)
-        oldest = datetime.min.replace(tzinfo=timezone.utc)
-        if any(_lastmod(ref.lastmod) is None for ref in new):
-            logger.info("Ordering is unknown for undated URLs. Using sitemap order for those URLs.")
-        new.sort(key=lambda ref: _lastmod(ref.lastmod) or oldest, reverse=True)
+        new = select_new(candidates, known, now)
         if limit is None:
-            limit = config.RUN_LIMIT if known else config.FIRST_RUN_LIMIT
+            limit = config.RUN_LIMIT
 
         directory = Path(raw_dir) / adapter.name
         for ref in new[:limit]:
@@ -102,4 +101,4 @@ def run(
         f"fetched={fetched} parsed ok={parsed} not_post={not_post} errors={errors} "
         f"seconds={time.monotonic() - start:.1f}"
     )
-    return discovered, candidates, errors
+    return errors

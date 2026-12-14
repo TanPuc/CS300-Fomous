@@ -9,15 +9,12 @@ RETRY_BACKOFF_SECONDS = 5.0
 RESPECT_ROBOTS_TXT = True
 
 # Volume
-FIRST_RUN_LIMIT = 10
-RUN_LIMIT = 10
-SMOKE_LIMIT = 3
+RUN_LIMIT = 100
+LOOKBACK_DAYS = 14
 
 # Storage (relative to pipeline/)
 DB_PATH = "data/retrieval.db"
 RAW_DIR = "data/raw"
-SMOKE_DB_PATH = "data/smoke.db"
-SMOKE_RAW_DIR = "data/smoke_raw"
 
 TIMEZONE = "Asia/Ho_Chi_Minh"
 
