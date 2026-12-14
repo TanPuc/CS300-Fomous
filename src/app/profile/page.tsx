@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { listCalendarConnections } from "@/database";
 import { requirePageRole } from "@/server/authorization";
+import { getUserSubscriptionSummary } from "@/server/subscriptions/subscriptionService";
 import { ROLE_LABELS } from "@/lib/rbac";
 import { getSignInPicture } from "@/lib/profile";
 import TopNavbar from "@/components/shared/TopNavbar";
@@ -17,13 +19,19 @@ async function ProfileContent({
 }: Awaited<ReturnType<typeof requirePageRole>>) {
   const email = identity.email || profile.email;
   const picture = getSignInPicture(identity.picture);
-  const {
-    items: [connection],
-  } = await listCalendarConnections({
-    userId: profile.id,
-    provider: "google",
-    limit: 1,
-  });
+  const [
+    {
+      items: [connection],
+    },
+    subscriptionSummary,
+  ] = await Promise.all([
+    listCalendarConnections({
+      userId: profile.id,
+      provider: "google",
+      limit: 1,
+    }),
+    getUserSubscriptionSummary(profile.id),
+  ]);
 
   return (
     <>
@@ -72,18 +80,16 @@ async function ProfileContent({
       >
         <div>
           <h2 id="subscriptions-card">Subscriptions &amp; Notifications</h2>
-          <p id="subscriptions-placeholder" className={styles.secondary}>
-            Subscription settings are coming soon.
+          <p className={styles.secondary}>
+            Subscribed to {subscriptionSummary.clubCount}{" "}
+            {subscriptionSummary.clubCount === 1 ? "club" : "clubs"} and
+            following {subscriptionSummary.tagCount}{" "}
+            {subscriptionSummary.tagCount === 1 ? "event tag" : "event tags"}.
           </p>
         </div>
-        <button
-          type="button"
-          className={styles.button}
-          disabled
-          aria-describedby="subscriptions-placeholder"
-        >
+        <Link className={styles.button} href="/subscriptions">
           Manage
-        </button>
+        </Link>
       </section>
       <section
         className={`${styles.card} ${styles.cardRow}`}

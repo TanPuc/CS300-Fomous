@@ -6,6 +6,8 @@ import { getPublicViewer } from "@/lib/current-user";
 import { enforceBrowserSession } from "@/server/authorization";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
+import { findSubscription } from "@/database/repositories/subscriptions";
+import { listFollowedTagIds } from "@/database/repositories/tag-subscriptions";
 import { EventService } from "@/server/event/eventService";
 import EventDetailLoading from "./loading";
 
@@ -45,15 +47,23 @@ async function EventDetailLoader({ params }: EventPageProps) {
   const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let registeredEventIds: string[] = [];
+  let followedTagIds: string[] = [];
+  let initialIsSubscribedToClub = false;
 
   if (viewer.status === "active") {
     try {
-      const [connection, registeredIds] = await Promise.all([
+      const [connection, registeredIds, tagIds, clubSub] = await Promise.all([
         findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
         listActiveRegisteredEventIds(viewer.user.id),
+        listFollowedTagIds(viewer.user.id),
+        event.club
+          ? findSubscription(viewer.user.id, event.club.id)
+          : Promise.resolve(null),
       ]);
       hasGoogleCalendarLinked = Boolean(connection);
       registeredEventIds = registeredIds;
+      followedTagIds = tagIds;
+      initialIsSubscribedToClub = Boolean(clubSub);
     } catch {
       // Public browsing remains available if account data can't be loaded.
     }
@@ -69,6 +79,8 @@ async function EventDetailLoader({ params }: EventPageProps) {
       hasGoogleCalendarLinked={hasGoogleCalendarLinked}
       initialIsRegistered={initialIsRegistered}
       registeredEventIds={registeredEventIds}
+      initialFollowedTagIds={followedTagIds}
+      initialIsSubscribedToClub={initialIsSubscribedToClub}
     />
   );
 }

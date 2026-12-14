@@ -22,6 +22,8 @@ import {
   getLifecycleLabel,
   isRegistrationDeadlinePassed,
 } from "@/lib/events/format";
+import type { EventTagDto } from "@/lib/events/types";
+import { FollowableTagChip } from "../subscriptions/FollowableTagChip";
 import styles from "./EventCalendar.module.css";
 
 export const COLORS = {
@@ -55,6 +57,9 @@ export default function CalendarGrid({
   events,
   registeredEventIds,
   cancellingEventId,
+  followedTagIds,
+  pendingTagIds,
+  onToggleTag,
   onStartRegistration,
   onUnregister,
 }: {
@@ -65,6 +70,9 @@ export default function CalendarGrid({
   events: CalendarEvent[];
   registeredEventIds?: Set<string>;
   cancellingEventId?: string | null;
+  followedTagIds?: ReadonlySet<string>;
+  pendingTagIds?: ReadonlySet<string>;
+  onToggleTag?: (tag: Pick<EventTagDto, "id" | "name" | "slug">) => void;
   onStartRegistration?: (event: CalendarEvent) => void;
   onUnregister?: (eventId: string) => void;
 }) {
@@ -307,11 +315,35 @@ export default function CalendarGrid({
             {formatEventTimeRange(event.startAt, event.endAt)}
           </p>
           <p>{formatLocationSummary(event)}</p>
-          <p>{event.club?.name ?? "Host club unavailable"}</p>
+          <p>
+            {event.club ? (
+              <Link
+                href={`/clubs/${event.club.slug}`}
+                className={styles.previewClubLink}
+              >
+                {event.club.name}
+              </Link>
+            ) : (
+              "Host club unavailable"
+            )}
+          </p>
           <div className={styles.tags}>
-            {event.tags.map((tag) => (
-              <span key={tag.id}>{tag.name}</span>
-            ))}
+            {event.tags.map((tag) =>
+              onToggleTag ? (
+                <FollowableTagChip
+                  key={tag.id}
+                  tag={tag}
+                  tone={tag.slug === "drl" ? "drl" : "neutral"}
+                  isFollowed={Boolean(followedTagIds?.has(tag.id))}
+                  isPending={Boolean(pendingTagIds?.has(tag.id))}
+                  onToggleFollow={onToggleTag}
+                />
+              ) : (
+                <span key={tag.id} className={styles.staticTag}>
+                  {tag.name}
+                </span>
+              ),
+            )}
           </div>
           <div className={styles.controls}>
             {isClosed ? (

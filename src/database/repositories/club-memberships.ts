@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  inArray,
   type SQL,
 } from "drizzle-orm";
 import { db } from "../client";
@@ -137,6 +138,29 @@ export async function updateClubMembership(
     .where(eq(clubMemberships.id, id))
     .returning();
   return updated ?? null;
+}
+
+export async function countMembersByClubIds(
+  clubIds: string[],
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (clubIds.length === 0) {
+    return result;
+  }
+
+  const rows = await db
+    .select({
+      clubId: clubMemberships.clubId,
+      value: count(),
+    })
+    .from(clubMemberships)
+    .where(inArray(clubMemberships.clubId, clubIds))
+    .groupBy(clubMemberships.clubId);
+
+  for (const row of rows) {
+    result.set(row.clubId, Number(row.value));
+  }
+  return result;
 }
 
 export async function hardDeleteClubMembership(

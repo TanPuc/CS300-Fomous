@@ -18,6 +18,7 @@ export const clubs = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
+    category: text("category"),
     description: text("description"),
     logoUrl: text("logo_url"),
     websiteUrl: text("website_url"),
@@ -46,11 +47,16 @@ export const clubs = pgTable(
     index("clubs_created_by_idx").on(table.createdBy),
     index("clubs_verified_by_idx").on(table.verifiedBy),
     index("clubs_status_idx").on(table.status),
+    index("clubs_category_idx").on(table.category),
     index("clubs_name_trgm_idx").using(
       "gin",
       sql`${table.name} gin_trgm_ops`,
     ),
     check("clubs_name_non_blank", sql`length(btrim(${table.name})) > 0`),
+    check(
+      "clubs_category_non_blank",
+      sql`${table.category} IS NULL OR length(btrim(${table.category})) > 0`,
+    ),
     check(
       "clubs_slug_format",
       sql`${table.slug} ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'`,

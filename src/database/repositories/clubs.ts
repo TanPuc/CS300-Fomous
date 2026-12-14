@@ -32,6 +32,7 @@ export type UpdateClubInput = ClubUpdate;
 
 export interface ClubListFilters {
   search?: string;
+  category?: string;
   status?: ClubStatus;
   createdBy?: string;
   verifiedBy?: string;
@@ -108,6 +109,9 @@ export async function listClubs(
       ) as SQL,
     );
   }
+  if (input.category) {
+    conditions.push(eq(clubs.category, input.category));
+  }
   if (input.status) {
     conditions.push(eq(clubs.status, input.status));
   }
@@ -181,6 +185,24 @@ export async function softDeleteClub(id: string): Promise<Club | null> {
     .where(and(eq(clubs.id, id), isNull(clubs.deletedAt)))
     .returning();
   return deleted ?? findClubById(id, { includeDeleted: true });
+}
+
+export async function listClubCategories(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ category: clubs.category })
+    .from(clubs)
+    .where(
+      and(
+        eq(clubs.status, "verified"),
+        isNull(clubs.deletedAt),
+        isNotNull(clubs.category),
+      ),
+    )
+    .orderBy(asc(clubs.category));
+
+  return rows
+    .map((row) => row.category)
+    .filter((category): category is string => Boolean(category));
 }
 
 export async function hardDeleteClub(id: string): Promise<Club | null> {

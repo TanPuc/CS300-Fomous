@@ -14,5 +14,6 @@ export * from "./feed-fetch-runs";
 export * from "./relations";
 export * from "./tags";
 export * from "./user-club-subscriptions";
+export * from "./user-tag-subscriptions";
 export * from "./users";
 

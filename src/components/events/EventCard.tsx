@@ -8,10 +8,11 @@ import {
   getLifecycleTone,
 } from "@/lib/events/format";
 import { toRegistrationEvent } from "@/lib/events/registration";
-import type { EventSummaryDto } from "@/lib/events/types";
+import type { EventSummaryDto, EventTagDto } from "@/lib/events/types";
 import EventRegistrationSection from "../registration/EventRegistrationSection";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
+import { FollowableTagChip } from "../subscriptions/FollowableTagChip";
 import styles from "./EventCard.module.css";
 
 type EventCardProps = {
@@ -19,6 +20,9 @@ type EventCardProps = {
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialIsRegistered?: boolean;
+  followedTagIds?: ReadonlySet<string>;
+  pendingTagIds?: ReadonlySet<string>;
+  onToggleTag?: (tag: Pick<EventTagDto, "id" | "name" | "slug">) => void;
   onRegistered?: (eventId: string) => void;
   onUnregistered?: (eventId: string) => void;
 };
@@ -28,6 +32,9 @@ export default function EventCard({
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialIsRegistered = false,
+  followedTagIds,
+  pendingTagIds,
+  onToggleTag,
   onRegistered,
   onUnregistered,
 }: EventCardProps) {
@@ -74,20 +81,46 @@ export default function EventCard({
         </p>
         <p className={styles.location}>{locationLabel}</p>
         <div className={styles.tags} aria-label="Event tags">
-          {event.tags.map((tag) => (
-            <TagChip
-              key={tag.id}
-              tone={tag.slug === "drl" ? "drl" : "neutral"}
-            >
-              {tag.name}
-            </TagChip>
-          ))}
+          {event.tags.map((tag) =>
+            onToggleTag ? (
+              <FollowableTagChip
+                key={tag.id}
+                tag={tag}
+                tone={tag.slug === "drl" ? "drl" : "neutral"}
+                isFollowed={Boolean(followedTagIds?.has(tag.id))}
+                isPending={Boolean(pendingTagIds?.has(tag.id))}
+                onToggleFollow={onToggleTag}
+              />
+            ) : (
+              <TagChip
+                key={tag.id}
+                tone={tag.slug === "drl" ? "drl" : "neutral"}
+              >
+                {tag.name}
+              </TagChip>
+            ),
+          )}
         </div>
         <div className={styles.hostRow}>
-          <span className={styles.clubMark} aria-hidden="true">
-            {clubInitials}
-          </span>
-          <span className={styles.clubName}>{clubName}</span>
+          {event.club ? (
+            <Link
+              href={`/clubs/${event.club.slug}`}
+              className={styles.clubLink}
+              aria-label={`View ${clubName} profile`}
+            >
+              <span className={styles.clubMark} aria-hidden="true">
+                {clubInitials}
+              </span>
+              <span className={styles.clubName}>{clubName}</span>
+            </Link>
+          ) : (
+            <>
+              <span className={styles.clubMark} aria-hidden="true">
+                {clubInitials}
+              </span>
+              <span className={styles.clubName}>{clubName}</span>
+            </>
+          )}
           {event.lifecycle === "archived" ? (
             <button
               className={styles.register}

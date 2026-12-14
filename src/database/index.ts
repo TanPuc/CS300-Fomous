@@ -11,6 +11,7 @@ export * from "./repositories/events";
 export * from "./repositories/feed-fetch-checkpoints";
 export * from "./repositories/feed-fetch-runs";
 export * from "./repositories/subscriptions";
+export * from "./repositories/tag-subscriptions";
 export * from "./repositories/tags";
 export * from "./repositories/types";
 export * from "./repositories/users";
