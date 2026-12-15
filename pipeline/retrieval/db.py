@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS structured_posts (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_structured_posts_post_url ON structured_posts(post_url);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_structured_posts_version
+    ON structured_posts(post_url, content_hash, prompt_version);
 CREATE TABLE IF NOT EXISTS fetch_errors (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     url TEXT NOT NULL,
@@ -205,3 +207,42 @@ def error_count(connection: sqlite3.Connection) -> int:
 
 def structured_post_count(connection: sqlite3.Connection) -> int:
     return connection.execute("SELECT COUNT(*) FROM structured_posts").fetchone()[0]
+
+
+def select_unprocessed_posts(
+    connection: sqlite3.Connection, prompt_version: str, limit: int
+) -> list[dict]:
+    rows = connection.execute("""
+        SELECT p.*
+        FROM posts AS p
+        WHERE p.status = 'ok' AND NOT EXISTS (
+            SELECT 1 FROM structured_posts AS result
+            WHERE result.post_url = p.url AND result.content_hash = p.content_hash
+              AND result.prompt_version = ?
+        )
+        ORDER BY (p.published_at IS NULL), p.published_at DESC
+        LIMIT ?
+    """, (prompt_version, limit))
+    posts = []
+    for row in rows:
+        post = dict(row)
+        for field in ("image_urls", "outbound_links", "tags"):
+            post[field] = json.loads(post[field] or "null") or []
+        posts.append(post)
+    return posts
+
+
+def insert_structured_post(connection: sqlite3.Connection, row: dict) -> None:
+    with connection:
+        connection.execute("""
+            INSERT INTO structured_posts (
+                post_url, content_hash, prompt_version, is_event, title, description,
+                banner_url, start_at, end_at, registration_deadline, location_name,
+                location_address, meeting_url, registration_url, tags, created_at
+            ) VALUES (
+                :post_url, :content_hash, :prompt_version, :is_event, :title, :description,
+                :banner_url, :start_at, :end_at, :registration_deadline, :location_name,
+                :location_address, :meeting_url, :registration_url, :tags, :created_at
+            )
+            ON CONFLICT(post_url, content_hash, prompt_version) DO NOTHING
+        """, row)

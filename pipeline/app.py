@@ -163,9 +163,11 @@ def _show_structured(results: list[sqlite3.Row]) -> None:
             ("Registration URL", "registration_url"),
         )
         for label, key in fields:
+            st.caption(label)
             if row[key]:
-                st.caption(label)
                 st.text(row[key])
+            else:
+                st.text("None")
         tags = _list_items(row["tags"])
         if tags:
             st.caption("Tags")

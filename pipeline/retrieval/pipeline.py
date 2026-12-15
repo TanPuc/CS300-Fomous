@@ -70,11 +70,13 @@ def run(
     else:
         known = db.known_posts(connection, adapter.name)
         new = select_new(candidates, known, now)
+        logger.info(f"Found {len(new)} new posts.")
         if limit is None:
             limit = config.RUN_LIMIT
 
         directory = Path(raw_dir) / adapter.name
-        for ref in new[:limit]:
+        for idx, ref in enumerate(new[:limit]):
+            logger.info(f"Processing {idx+1}/{len(new[:limit])}: {ref.url}")
             try:
                 raw = adapter.load(fetcher, ref)
                 fetched += 1

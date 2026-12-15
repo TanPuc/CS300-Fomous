@@ -22,7 +22,8 @@ class Fetcher:
         self._rules: list[tuple[int, bool, re.Pattern]] = []
         self._robots_loaded = not config.RESPECT_ROBOTS_TXT
 
-    def _request(self, url: str) -> requests.Response:
+    def _request(self, url: str, *, stream: bool = False) -> requests.Response:
+        stream_option = {"stream": True} if stream else {}
         for attempt in range(config.MAX_RETRIES + 1):
             if self._last_request is not None:
                 wait = self._delay - (time.monotonic() - self._last_request)
@@ -36,6 +37,7 @@ class Fetcher:
                     headers={"User-Agent": config.USER_AGENT},
                     timeout=config.REQUEST_TIMEOUT_SECONDS,
                     allow_redirects=False,
+                    **stream_option,
                 )
             except (requests.ConnectionError, requests.Timeout):
                 if attempt == config.MAX_RETRIES:
@@ -44,6 +46,8 @@ class Fetcher:
                 transient = response.status_code in (408, 429) or response.status_code >= 500
                 if not transient or attempt == config.MAX_RETRIES:
                     return response
+                if stream:
+                    response.close()
             time.sleep(config.RETRY_BACKOFF_SECONDS * (attempt + 1))
         raise RuntimeError("Request retry loop ended unexpectedly")
 
@@ -121,3 +125,15 @@ class Fetcher:
         if "charset" not in response.headers.get("Content-Type", "").lower():
             response.encoding = "utf-8"
         return RawPage(url, response.text, datetime.now(timezone.utc).isoformat())
+
+    def fetch_bytes(self, url: str, max_bytes: int) -> bytes:
+        if not self.can_fetch(url):
+            raise ValueError(f"robots.txt disallows {url}")
+        with self._request(url, stream=True) as response:
+            self._check_response(response)
+            content = bytearray()
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if len(content) + len(chunk) > max_bytes:
+                    raise ValueError("Image exceeds download size limit")
+                content.extend(chunk)
+            return bytes(content)
