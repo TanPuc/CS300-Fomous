@@ -49,9 +49,11 @@ export type EventLifecycleFilter =
 export interface EventListFilters {
   search?: string;
   clubId?: string;
+  clubIds?: string[];
   clubSlug?: string;
   createdBy?: string;
   publicationStatus?: Event["publicationStatus"];
+  publicationStatuses?: Event["publicationStatus"][];
   lifecycle?: EventLifecycleFilter;
   tagIds?: string[];
   tagSlugs?: string[];
@@ -130,6 +132,9 @@ export async function listEvents(
   input: EventListInput = {},
 ): Promise<Paginated<Event>> {
   const { page, limit, offset } = normalizePagination(input);
+  if (input.clubIds && input.clubIds.length === 0) {
+    return buildPaginated([], 0, page, limit);
+  }
   const conditions: SQL[] = [];
   const now = new Date();
 
@@ -175,6 +180,9 @@ export async function listEvents(
   if (input.clubId) {
     conditions.push(eq(events.clubId, input.clubId));
   }
+  if (input.clubIds && input.clubIds.length > 0) {
+    conditions.push(inArray(events.clubId, input.clubIds));
+  }
   if (input.clubSlug) {
     conditions.push(
       exists(
@@ -199,6 +207,9 @@ export async function listEvents(
   }
   if (input.publicationStatus) {
     conditions.push(eq(events.publicationStatus, input.publicationStatus));
+  }
+  if (input.publicationStatuses && input.publicationStatuses.length > 0) {
+    conditions.push(inArray(events.publicationStatus, input.publicationStatuses));
   }
   if (input.lifecycle === "upcoming") {
     conditions.push(gt(events.startAt, now));
@@ -331,6 +342,40 @@ export async function updateEvent(
     .where(eq(events.id, id))
     .returning();
   return updated ?? null;
+}
+
+export async function updateEventWithVersion(
+  id: string,
+  expectedUpdatedAt: Date,
+  input: UpdateEventInput,
+): Promise<Event | null> {
+  const [updated] = await db
+    .update(events)
+    .set(input)
+    .where(
+      and(
+        eq(events.id, id),
+        isNull(events.deletedAt),
+        sql`date_trunc('milliseconds', ${events.updatedAt}) = date_trunc('milliseconds', ${expectedUpdatedAt.toISOString()}::timestamptz)`,
+      ),
+    )
+    .returning();
+  return updated ?? null;
+}
+
+export async function replaceEventTags(
+  eventId: string,
+  tagIds: string[],
+): Promise<void> {
+  const uniqueTagIds = Array.from(new Set(tagIds.filter(Boolean)));
+  await db.transaction(async (tx) => {
+    await tx.delete(eventTags).where(eq(eventTags.eventId, eventId));
+    if (uniqueTagIds.length > 0) {
+      await tx
+        .insert(eventTags)
+        .values(uniqueTagIds.map((tagId) => ({ eventId, tagId })));
+    }
+  });
 }
 
 export async function publishEvent(id: string): Promise<Event | null> {

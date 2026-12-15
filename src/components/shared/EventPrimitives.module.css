@@ -43,6 +43,18 @@
   color: #454c55;
 }
 
+.cancelled {
+  border-color: #f2b8b5;
+  background: #fdecea;
+  color: #a5271c;
+}
+
+.draft {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #475569;
+}
+
 .neutral {
   font-weight: 600;
 }

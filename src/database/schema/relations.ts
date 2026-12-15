@@ -4,12 +4,14 @@ import { calendarConnections } from "./calendar-connections";
 import { calendarEventLinks } from "./calendar-event-links";
 import { clubMemberships } from "./club-memberships";
 import { clubs } from "./clubs";
+import { eventAuditLogs } from "./event-audit-logs";
 import { eventRegistrations } from "./event-registrations";
 import { eventResources } from "./event-resources";
 import { eventTags } from "./event-tags";
 import { events } from "./events";
 import { feedFetchCheckpoints } from "./feed-fetch-checkpoints";
 import { feedFetchRuns } from "./feed-fetch-runs";
+import { mediaAssets } from "./media-assets";
 import { tags } from "./tags";
 import { userClubSubscriptions } from "./user-club-subscriptions";
 import { userTagSubscriptions } from "./user-tag-subscriptions";
@@ -216,5 +218,31 @@ export const adminAuditLogsRelations = relations(adminAuditLogs, ({ one }) => ({
     fields: [adminAuditLogs.targetUserId],
     references: [users.id],
     relationName: "admin_audit_logs_target",
+  }),
+}));
+
+export const mediaAssetsRelations = relations(mediaAssets, ({ one }) => ({
+  event: one(events, {
+    fields: [mediaAssets.eventId],
+    references: [events.id],
+  }),
+  uploadedByUser: one(users, {
+    fields: [mediaAssets.uploadedBy],
+    references: [users.id],
+  }),
+}));
+
+export const eventAuditLogsRelations = relations(eventAuditLogs, ({ one }) => ({
+  event: one(events, {
+    fields: [eventAuditLogs.eventId],
+    references: [events.id],
+  }),
+  club: one(clubs, {
+    fields: [eventAuditLogs.clubId],
+    references: [clubs.id],
+  }),
+  actor: one(users, {
+    fields: [eventAuditLogs.actorId],
+    references: [users.id],
   }),
 }));

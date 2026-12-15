@@ -10,8 +10,9 @@ import EditUserDialog, {
   formatAdminTimestamp,
   type AdminDirectoryUserDto,
 } from "./EditUserDialog";
+import AdminEventModeration from "./AdminEventModeration";
 
-type AdminTab = "users" | "audit-log";
+type AdminTab = "users" | "events" | "audit-log";
 
 type AuditLogEntryDto = {
   id: string;
@@ -51,7 +52,9 @@ const SORT_OPTIONS = [
 ] as const;
 
 function parseTab(raw: string | null): AdminTab {
-  return raw === "audit-log" ? "audit-log" : "users";
+  if (raw === "events") return "events";
+  if (raw === "audit-log") return "audit-log";
+  return "users";
 }
 
 function parsePage(raw: string | null): number {
@@ -113,6 +116,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
 
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const usersTabRef = useRef<HTMLButtonElement>(null);
+  const eventsTabRef = useRef<HTMLButtonElement>(null);
   const auditTabRef = useRef<HTMLButtonElement>(null);
 
   const updateUrlParams = useCallback(
@@ -268,9 +272,17 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   function handleTabKeyDown(event: React.KeyboardEvent, tab: AdminTab) {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
-    const nextTab: AdminTab = tab === "users" ? "audit-log" : "users";
+    const order: AdminTab[] = ["users", "events", "audit-log"];
+    const idx = order.indexOf(tab);
+    const delta = event.key === "ArrowRight" ? 1 : -1;
+    const nextTab = order[(idx + delta + order.length) % order.length];
     updateUrlParams({ tab: nextTab === "users" ? null : nextTab });
-    (nextTab === "users" ? usersTabRef : auditTabRef).current?.focus();
+    const refMap: Record<AdminTab, React.RefObject<HTMLButtonElement | null>> = {
+      users: usersTabRef,
+      events: eventsTabRef,
+      "audit-log": auditTabRef,
+    };
+    refMap[nextTab].current?.focus();
   }
 
   function closeDialog() {
@@ -308,6 +320,19 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           User Management
         </button>
         <button
+          ref={eventsTabRef}
+          id="tab-events"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "events"}
+          aria-controls="panel-events"
+          className={`${styles.tab} ${activeTab === "events" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "events" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "events")}
+        >
+          Event Moderation
+        </button>
+        <button
           ref={auditTabRef}
           id="tab-audit-log"
           type="button"
@@ -335,7 +360,11 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         </div>
       )}
 
-      {activeTab === "users" ? (
+      {activeTab === "events" ? (
+        <AdminEventModeration
+          onStatusNotice={(msg) => setStatusMessage(msg)}
+        />
+      ) : activeTab === "users" ? (
         <section
           id="panel-users"
           role="tabpanel"

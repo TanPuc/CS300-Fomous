@@ -133,6 +133,68 @@ export async function createGoogleCalendarEvent(params: {
   return (await response.json()) as { id: string; htmlLink: string };
 }
 
+export async function patchGoogleCalendarEvent(params: {
+  accessToken: string;
+  providerCalendarId?: string;
+  providerEventId: string;
+  title: string;
+  location?: string | null;
+  description?: string | null;
+  startIso: string;
+  endIso: string;
+}) {
+  const calendarId = encodeURIComponent(params.providerCalendarId || "primary");
+  const eventId = encodeURIComponent(params.providerEventId);
+  const response = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events/${eventId}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary: params.title,
+        location: params.location ?? "",
+        description: params.description ?? "Registered via Fomous",
+        start: { dateTime: params.startIso },
+        end: { dateTime: params.endIso },
+      }),
+      cache: "no-store",
+    },
+  );
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`Google Calendar PATCH (${response.status}): ${errText}`);
+  }
+  return response.json();
+}
+
+export async function deleteGoogleCalendarEvent(params: {
+  accessToken: string;
+  providerCalendarId?: string;
+  providerEventId: string;
+}) {
+  const calendarId = encodeURIComponent(params.providerCalendarId || "primary");
+  const eventId = encodeURIComponent(params.providerEventId);
+  const response = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events/${eventId}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+      },
+      cache: "no-store",
+    },
+  );
+
+  if (!response.ok && response.status !== 404 && response.status !== 410) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`Google Calendar DELETE (${response.status}): ${errText}`);
+  }
+}
+
 export async function exchangeGoogleCodeForTokens(params: {
   code: string;
   redirectUri: string;

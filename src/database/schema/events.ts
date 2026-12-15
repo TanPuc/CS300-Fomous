@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -26,6 +27,16 @@ export const events = pgTable(
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
+    updatedBy: uuid("updated_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    deletedBy: uuid("deleted_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    deletionReason: text("deletion_reason"),
+    capacity: integer("capacity"),
+    drlPoints: integer("drl_points"),
+    drlCategory: text("drl_category"),
     startAt: timestamp("start_at", { withTimezone: true }).notNull(),
     endAt: timestamp("end_at", { withTimezone: true }).notNull(),
     registrationDeadline: timestamp("registration_deadline", {
@@ -54,6 +65,8 @@ export const events = pgTable(
       .where(sql`${table.deletedAt} IS NULL`),
     index("events_club_id_idx").on(table.clubId),
     index("events_created_by_idx").on(table.createdBy),
+    index("events_updated_by_idx").on(table.updatedBy),
+    index("events_deleted_by_idx").on(table.deletedBy),
     index("events_start_at_idx").on(table.startAt),
     index("events_end_at_idx").on(table.endAt),
     index("events_publication_status_idx").on(table.publicationStatus),
@@ -80,6 +93,22 @@ export const events = pgTable(
     check(
       "events_cancelled_requires_timestamp",
       sql`${table.publicationStatus} <> 'cancelled' OR ${table.cancelledAt} IS NOT NULL`,
+    ),
+    check(
+      "events_capacity_positive",
+      sql`${table.capacity} IS NULL OR ${table.capacity} > 0`,
+    ),
+    check(
+      "events_drl_points_range",
+      sql`${table.drlPoints} IS NULL OR (${table.drlPoints} >= 1 AND ${table.drlPoints} <= 30)`,
+    ),
+    check(
+      "events_drl_category_code",
+      sql`${table.drlCategory} IS NULL OR ${table.drlCategory} IN ('1.1','1.2','1.3','1.4','1.5','1.6','1.7','1.8','1.9','2.1','2.2','3.1','3.2','3.3','3.4','3.5','3.6','3.7','3.8','3.9','3.10','3.11','3.12','3.13','3.14','4.1','4.2','4.3','4.4','4.5','4.6','4.7','4.8','5.1','5.2','5.3','5.4','5.5','5.6','5.7','5.8','5.9','5.10','5.11')`,
+    ),
+    check(
+      "events_deletion_reason_length",
+      sql`${table.deletionReason} IS NULL OR (length(btrim(${table.deletionReason})) > 0 AND length(${table.deletionReason}) <= 500)`,
     ),
   ],
 );

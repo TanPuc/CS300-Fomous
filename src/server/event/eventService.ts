@@ -114,7 +114,11 @@ async function enrichEvents(rows: Event[]): Promise<EventSummaryDto[]> {
       publicationStatus: row.publicationStatus,
       lifecycle: getEventLifecycleStatus(row, now),
       format: deriveEventFormat(row),
-      hasDrl,
+      hasDrl: hasDrl || Boolean(row.drlCategory),
+      capacity: row.capacity ?? null,
+      drlPoints: row.drlPoints ?? null,
+      drlCategory: (row.drlCategory as EventSummaryDto["drlCategory"]) ?? null,
+      deletionReason: row.deletionReason ?? null,
       category: categoryTag?.name ?? "Event",
       club: row.clubId ? toClubDto(clubsById.get(row.clubId)) : null,
       tags: tagDtos,
@@ -217,7 +221,11 @@ export const EventService = {
         ? await findEventById(idOrSlug)
         : await findEventBySlug(idOrSlug);
 
-      if (!event || event.publicationStatus !== "published") {
+      if (
+        !event ||
+        (event.publicationStatus !== "published" &&
+          event.publicationStatus !== "cancelled")
+      ) {
         return null;
       }
 
