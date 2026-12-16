@@ -47,3 +47,10 @@ next-env.d.ts
 docker-compose.yml
 .agents/
 docs/artifacts/
+pipeline/data/
+pipeline/.venv/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
