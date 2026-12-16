@@ -9,6 +9,11 @@ import {
   unsubscribeClub,
 } from "@/lib/api/subscriptions";
 import {
+  formatDrlBadgeText,
+  getDrlSectionForCode,
+  getDrlSubcategory,
+} from "@/lib/events/drl";
+import {
   buildGoogleCalendarUrl,
   formatEventDateFull,
   formatEventDateTimeFull,
@@ -147,8 +152,15 @@ export default function EventDetails({
   };
 
   const drlTag = event.tags.find((tag) => tag.slug === "drl");
-  const statusTone = getLifecycleTone(event.lifecycle);
-  const statusLabel = getLifecycleLabel(event.lifecycle);
+  const isCancelled = event.publicationStatus === "cancelled";
+  const statusTone = isCancelled
+    ? "cancelled"
+    : getLifecycleTone(event.lifecycle);
+  const statusLabel = isCancelled
+    ? "Cancelled"
+    : getLifecycleLabel(event.lifecycle);
+  const drlSubcategory = getDrlSubcategory(event.drlCategory);
+  const drlSection = getDrlSectionForCode(event.drlCategory);
   const dateLabel = formatEventDateFull(event.startAt);
   const timeLabel = formatEventTimeRange(event.startAt, event.endAt);
   const clubName = event.club?.name ?? "HCMUS Campus";
@@ -184,6 +196,18 @@ export default function EventDetails({
           ← Back to feed
         </Link>
 
+        {isCancelled && (
+          <div role="alert" className={styles.cancelledBanner}>
+            <strong>This event has been cancelled.</strong>
+            <span>
+              {event.cancelledAt
+                ? ` Cancelled on ${formatEventDateTimeFull(event.cancelledAt)}.`
+                : ""}
+              {event.deletionReason ? ` Reason: ${event.deletionReason}` : ""}
+            </span>
+          </div>
+        )}
+
         <div className={styles.banner}>
           {event.bannerUrl ? (
             <img
@@ -217,14 +241,22 @@ export default function EventDetails({
             {drlTag ? (
               <FollowableTagChip
                 tag={drlTag}
-                label="DRL eligible"
+                label={
+                  event.drlCategory || event.drlPoints
+                    ? formatDrlBadgeText(event.drlCategory, event.drlPoints)
+                    : "DRL eligible"
+                }
                 tone="drl"
                 isFollowed={followedTagIds.has(drlTag.id)}
                 isPending={pendingTagIds.has(drlTag.id)}
                 onToggleFollow={toggleTagFollow}
               />
             ) : (
-              event.hasDrl && <TagChip tone="drl">DRL eligible</TagChip>
+              event.hasDrl && (
+                <TagChip tone="drl">
+                  {formatDrlBadgeText(event.drlCategory, event.drlPoints)}
+                </TagChip>
+              )
             )}
           </div>
           <h1 id="event-title">{event.title}</h1>
@@ -296,14 +328,28 @@ export default function EventDetails({
                 aria-labelledby="points-title"
               >
                 <div className={styles.pointsHeader}>
-                  <TagChip tone="drl">DRL</TagChip>
+                  <TagChip tone="drl">
+                    {formatDrlBadgeText(event.drlCategory, event.drlPoints)}
+                  </TagChip>
                   <h2 id="points-title">Điểm Rèn Luyện</h2>
                 </div>
-                <p>
-                  This event is tagged as eligible for HCMUS Điểm Rèn Luyện
-                  (student training points). Follow check-in instructions from{" "}
-                  {clubName} during the session to record attendance.
-                </p>
+                {drlSubcategory && drlSection ? (
+                  <p>
+                    <strong>
+                      Mục {drlSection.section} · Tiêu chí {drlSubcategory.code}
+                    </strong>{" "}
+                    — {drlSubcategory.titleVi}
+                    {event.drlPoints ? ` (+${event.drlPoints} điểm). ` : ". "}
+                    Follow check-in instructions from {clubName} during the
+                    session to record attendance.
+                  </p>
+                ) : (
+                  <p>
+                    This event is tagged as eligible for HCMUS Điểm Rèn Luyện
+                    (student training points). Follow check-in instructions from{" "}
+                    {clubName} during the session to record attendance.
+                  </p>
+                )}
               </section>
             )}
           </div>
@@ -348,7 +394,15 @@ export default function EventDetails({
                 </div>
               </dl>
 
-              {event.lifecycle === "archived" ? (
+              {isCancelled ? (
+                <button
+                  className={styles.registerButton}
+                  type="button"
+                  disabled
+                >
+                  Event cancelled
+                </button>
+              ) : event.lifecycle === "archived" ? (
                 <button
                   className={styles.registerButton}
                   type="button"
@@ -389,14 +443,16 @@ export default function EventDetails({
                 </a>
               )}
 
-              <a
-                className={styles.calendarButton}
-                href={calendarUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Add to Google Calendar
-              </a>
+              {!isCancelled && (
+                <a
+                  className={styles.calendarButton}
+                  href={calendarUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Add to Google Calendar
+                </a>
+              )}
             </section>
 
             <section className={styles.hostPanel}>

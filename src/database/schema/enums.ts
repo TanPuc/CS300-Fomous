@@ -56,6 +56,55 @@ export const adminAuditActionEnum = pgEnum("admin_audit_action", [
   "role_and_status_changed",
 ]);
 
+export const eventAuditActionEnum = pgEnum("event_audit_action", [
+  "created",
+  "updated",
+  "published",
+  "cancelled",
+  "soft_deleted",
+  "hard_deleted",
+  "resources_updated",
+]);
+
+export const clubMembershipRoleEnum = pgEnum("club_membership_role", [
+  "member",
+  "organizer",
+]);
+
+export const clubAuditActionEnum = pgEnum("club_audit_action", [
+  "created",
+  "proposed",
+  "updated",
+  "approved",
+  "rejected",
+  "suspended",
+  "reactivated",
+  "organizer_assigned",
+  "organizer_removed",
+  "member_added",
+  "member_removed",
+  "member_updated",
+]);
+
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "event_published",
+  "event_updated",
+  "event_cancelled",
+  "event_removed_by_admin",
+  "club_announcement",
+  "club_approved",
+  "club_rejected",
+  "club_suspended",
+  "club_reactivated",
+  "club_member_added",
+]);
+
+export const emailDeliveryStatusEnum = pgEnum("email_delivery_status", [
+  "sent",
+  "logged",
+  "failed",
+]);
+
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type ClubStatus = (typeof clubStatusEnum.enumValues)[number];
 export type EventPublicationStatus =
@@ -69,3 +118,10 @@ export type CalendarSyncStatus =
   (typeof calendarSyncStatusEnum.enumValues)[number];
 export type FeedRunStatus = (typeof feedRunStatusEnum.enumValues)[number];
 export type AdminAuditAction = (typeof adminAuditActionEnum.enumValues)[number];
+export type EventAuditAction = (typeof eventAuditActionEnum.enumValues)[number];
+export type ClubMembershipRole =
+  (typeof clubMembershipRoleEnum.enumValues)[number];
+export type ClubAuditAction = (typeof clubAuditActionEnum.enumValues)[number];
+export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
+export type EmailDeliveryStatus =
+  (typeof emailDeliveryStatusEnum.enumValues)[number];

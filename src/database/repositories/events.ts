@@ -49,9 +49,11 @@ export type EventLifecycleFilter =
 export interface EventListFilters {
   search?: string;
   clubId?: string;
+  clubIds?: string[];
   clubSlug?: string;
   createdBy?: string;
   publicationStatus?: Event["publicationStatus"];
+  publicationStatuses?: Event["publicationStatus"][];
   lifecycle?: EventLifecycleFilter;
   tagIds?: string[];
   tagSlugs?: string[];
@@ -59,6 +61,7 @@ export interface EventListFilters {
   startsAfter?: Date;
   startsBefore?: Date;
   includeDeleted?: boolean;
+  verifiedClubsOnly?: boolean;
 }
 
 export type EventSortKey = "startAt" | "endAt" | "createdAt" | "updatedAt" | "title";
@@ -130,6 +133,9 @@ export async function listEvents(
   input: EventListInput = {},
 ): Promise<Paginated<Event>> {
   const { page, limit, offset } = normalizePagination(input);
+  if (input.clubIds && input.clubIds.length === 0) {
+    return buildPaginated([], 0, page, limit);
+  }
   const conditions: SQL[] = [];
   const now = new Date();
 
@@ -175,6 +181,9 @@ export async function listEvents(
   if (input.clubId) {
     conditions.push(eq(events.clubId, input.clubId));
   }
+  if (input.clubIds && input.clubIds.length > 0) {
+    conditions.push(inArray(events.clubId, input.clubIds));
+  }
   if (input.clubSlug) {
     conditions.push(
       exists(
@@ -199,6 +208,9 @@ export async function listEvents(
   }
   if (input.publicationStatus) {
     conditions.push(eq(events.publicationStatus, input.publicationStatus));
+  }
+  if (input.publicationStatuses && input.publicationStatuses.length > 0) {
+    conditions.push(inArray(events.publicationStatus, input.publicationStatuses));
   }
   if (input.lifecycle === "upcoming") {
     conditions.push(gt(events.startAt, now));
@@ -254,6 +266,25 @@ export async function listEvents(
   if (input.startsBefore) {
     conditions.push(lte(events.startAt, input.startsBefore));
   }
+  if (input.verifiedClubsOnly) {
+    conditions.push(
+      or(
+        isNull(events.clubId),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(clubs)
+            .where(
+              and(
+                eq(clubs.id, events.clubId),
+                eq(clubs.status, "verified"),
+                isNull(clubs.deletedAt),
+              ),
+            ),
+        ),
+      ) as SQL,
+    );
+  }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
   const sortColumn =
@@ -279,6 +310,7 @@ export interface OverlappingEventsInput {
   endAt: Date;
   excludeEventId?: string;
   publicationStatus?: Event["publicationStatus"];
+  verifiedClubsOnly?: boolean;
 }
 
 function overlappingEventConditions(input: OverlappingEventsInput) {
@@ -293,6 +325,25 @@ function overlappingEventConditions(input: OverlappingEventsInput) {
   }
   if (input.publicationStatus) {
     conditions.push(eq(events.publicationStatus, input.publicationStatus));
+  }
+  if (input.verifiedClubsOnly) {
+    conditions.push(
+      or(
+        isNull(events.clubId),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(clubs)
+            .where(
+              and(
+                eq(clubs.id, events.clubId),
+                eq(clubs.status, "verified"),
+                isNull(clubs.deletedAt),
+              ),
+            ),
+        ),
+      ) as SQL,
+    );
   }
   return and(...conditions);
 }
@@ -310,11 +361,26 @@ export async function listCalendarEvents(startAt: Date, endAt: Date) {
   const conflict = db.select({ one: sql`1` }).from(other).where(and(
     ne(other.id, events.id), eq(other.publicationStatus, "published"), isNull(other.deletedAt),
     lt(other.startAt, events.endAt), gt(other.endAt, events.startAt),
+    or(
+      isNull(other.clubId),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(clubs)
+          .where(
+            and(
+              eq(clubs.id, other.clubId),
+              eq(clubs.status, "verified"),
+              isNull(clubs.deletedAt),
+            ),
+          ),
+      ),
+    ) as SQL,
   ));
   // Qualify both sides of the correlated subquery, including the outer
   // table's columns when Drizzle builds the inner SELECT.
   return db.select({ event: events, overlaps: exists(conflict).mapWith(Boolean) })
-    .from(events).where(overlappingEventConditions({ startAt, endAt, publicationStatus: "published" }))
+    .from(events).where(overlappingEventConditions({ startAt, endAt, publicationStatus: "published", verifiedClubsOnly: true }))
     .orderBy(asc(events.startAt), asc(events.id));
 }
 
@@ -331,6 +397,40 @@ export async function updateEvent(
     .where(eq(events.id, id))
     .returning();
   return updated ?? null;
+}
+
+export async function updateEventWithVersion(
+  id: string,
+  expectedUpdatedAt: Date,
+  input: UpdateEventInput,
+): Promise<Event | null> {
+  const [updated] = await db
+    .update(events)
+    .set(input)
+    .where(
+      and(
+        eq(events.id, id),
+        isNull(events.deletedAt),
+        sql`date_trunc('milliseconds', ${events.updatedAt}) = date_trunc('milliseconds', ${expectedUpdatedAt.toISOString()}::timestamptz)`,
+      ),
+    )
+    .returning();
+  return updated ?? null;
+}
+
+export async function replaceEventTags(
+  eventId: string,
+  tagIds: string[],
+): Promise<void> {
+  const uniqueTagIds = Array.from(new Set(tagIds.filter(Boolean)));
+  await db.transaction(async (tx) => {
+    await tx.delete(eventTags).where(eq(eventTags.eventId, eventId));
+    if (uniqueTagIds.length > 0) {
+      await tx
+        .insert(eventTags)
+        .values(uniqueTagIds.map((tagId) => ({ eventId, tagId })));
+    }
+  });
 }
 
 export async function publishEvent(id: string): Promise<Event | null> {

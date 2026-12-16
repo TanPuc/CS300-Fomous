@@ -1,6 +1,7 @@
 import { inArray, isNull, and } from "drizzle-orm";
 import {
   clubs,
+  findClubById,
   findEventById,
   findEventBySlug,
   getEventLifecycleStatus,
@@ -114,7 +115,11 @@ async function enrichEvents(rows: Event[]): Promise<EventSummaryDto[]> {
       publicationStatus: row.publicationStatus,
       lifecycle: getEventLifecycleStatus(row, now),
       format: deriveEventFormat(row),
-      hasDrl,
+      hasDrl: hasDrl || Boolean(row.drlCategory),
+      capacity: row.capacity ?? null,
+      drlPoints: row.drlPoints ?? null,
+      drlCategory: (row.drlCategory as EventSummaryDto["drlCategory"]) ?? null,
+      deletionReason: row.deletionReason ?? null,
       category: categoryTag?.name ?? "Event",
       club: row.clubId ? toClubDto(clubsById.get(row.clubId)) : null,
       tags: tagDtos,
@@ -188,6 +193,7 @@ export const EventService = {
         startsAfter,
         startsBefore,
         includeDeleted: false,
+        verifiedClubsOnly: true,
       };
 
       const paginated = await listEvents(query);
@@ -217,8 +223,19 @@ export const EventService = {
         ? await findEventById(idOrSlug)
         : await findEventBySlug(idOrSlug);
 
-      if (!event || event.publicationStatus !== "published") {
+      if (
+        !event ||
+        (event.publicationStatus !== "published" &&
+          event.publicationStatus !== "cancelled")
+      ) {
         return null;
+      }
+
+      if (event.clubId) {
+        const club = await findClubById(event.clubId);
+        if (!club || club.status !== "verified") {
+          return null;
+        }
       }
 
       const [summary] = await enrichEvents([event]);
@@ -243,6 +260,7 @@ export const EventService = {
               limit: 3,
               sortBy: "startAt",
               sortOrder: "asc",
+              verifiedClubsOnly: true,
             })
           : Promise.resolve(null),
       ]);
@@ -256,6 +274,7 @@ export const EventService = {
           limit: 3,
           sortBy: "startAt",
           sortOrder: "asc",
+          verifiedClubsOnly: true,
         });
         relatedRows = relatedByClub.items;
       }
@@ -331,6 +350,7 @@ export const EventService = {
         endAt: params.endAt,
         excludeEventId: params.excludeEventId,
         publicationStatus: "published",
+        verifiedClubsOnly: true,
       });
       return enrichEvents(rows);
     } catch (err) {

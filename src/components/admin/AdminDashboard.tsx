@@ -2,16 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { AdminAuditAction, UserRole } from "@/database/schema";
+import type {
+  AdminAuditAction,
+  ClubAuditAction,
+  EventAuditAction,
+  UserRole,
+} from "@/database/schema";
 import type { Paginated } from "@/database/repositories/types";
+import type { ClubAuditLogDto } from "@/lib/clubs/types";
 import { ROLE_LABELS } from "@/lib/rbac";
 import styles from "./AdminDashboard.module.css";
 import EditUserDialog, {
   formatAdminTimestamp,
   type AdminDirectoryUserDto,
 } from "./EditUserDialog";
+import AdminClubManagement from "./AdminClubManagement";
+import AdminEventModeration from "./AdminEventModeration";
 
-type AdminTab = "users" | "audit-log";
+type AdminTab = "users" | "clubs" | "events" | "audit-log";
+type AuditKind = "users" | "clubs" | "events";
 
 type AuditLogEntryDto = {
   id: string;
@@ -30,6 +39,20 @@ type AuditLogEntryDto = {
   createdAt: string;
 };
 
+type EventAuditLogEntryDto = {
+  id: string;
+  eventId: string | null;
+  clubId: string | null;
+  actorRole: UserRole;
+  actorNameSnapshot: string;
+  actorEmailSnapshot: string;
+  eventTitleSnapshot: string;
+  action: EventAuditAction;
+  reason: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+};
+
 type AdminDashboardProps = {
   currentUserId: string;
 };
@@ -39,6 +62,31 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   account_suspended: "Account suspended",
   account_reactivated: "Account reactivated",
   role_and_status_changed: "Role & status changed",
+};
+
+const CLUB_AUDIT_LABELS: Record<ClubAuditAction, string> = {
+  created: "Created",
+  proposed: "Proposed",
+  updated: "Updated",
+  approved: "Approved",
+  rejected: "Rejected",
+  suspended: "Suspended",
+  reactivated: "Reactivated",
+  organizer_assigned: "Organizer assigned",
+  organizer_removed: "Organizer removed",
+  member_added: "Member added",
+  member_removed: "Member removed",
+  member_updated: "Member updated",
+};
+
+const EVENT_AUDIT_LABELS: Record<EventAuditAction, string> = {
+  created: "Created",
+  updated: "Updated",
+  published: "Published",
+  cancelled: "Cancelled",
+  soft_deleted: "Removed",
+  hard_deleted: "Deleted",
+  resources_updated: "Resources updated",
 };
 
 const SORT_OPTIONS = [
@@ -51,7 +99,16 @@ const SORT_OPTIONS = [
 ] as const;
 
 function parseTab(raw: string | null): AdminTab {
-  return raw === "audit-log" ? "audit-log" : "users";
+  if (raw === "clubs") return "clubs";
+  if (raw === "events") return "events";
+  if (raw === "audit-log") return "audit-log";
+  return "users";
+}
+
+function parseAuditKind(raw: string | null): AuditKind {
+  if (raw === "clubs") return "clubs";
+  if (raw === "events") return "events";
+  return "users";
 }
 
 function parsePage(raw: string | null): number {
@@ -74,15 +131,17 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
 
   const auditSearchParam = searchParams.get("auditSearch") ?? "";
   const auditActionParam = searchParams.get("action") ?? "all";
+  const auditKindParam = parseAuditKind(searchParams.get("auditKind"));
   const auditPageParam = parsePage(searchParams.get("auditPage"));
 
   const [userSearchInput, setUserSearchInput] = useState(userSearchParam);
   const [auditSearchInput, setAuditSearchInput] = useState(auditSearchParam);
   const [usersRefreshTick, setUsersRefreshTick] = useState(0);
   const [auditRefreshTick, setAuditRefreshTick] = useState(0);
+  const [pendingClubsCount, setPendingClubsCount] = useState(0);
 
   const usersRequestKey = `${userSearchParam}|${userRoleParam}|${userStatusParam}|${userSortByParam}|${userSortOrderParam}|${userPageParam}|${usersRefreshTick}`;
-  const auditRequestKey = `${auditSearchParam}|${auditActionParam}|${auditPageParam}|${auditRefreshTick}`;
+  const auditRequestKey = `${auditKindParam}|${auditSearchParam}|${auditActionParam}|${auditPageParam}|${auditRefreshTick}`;
 
   const [usersFetch, setUsersFetch] = useState<{
     key: string;
@@ -93,8 +152,10 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   const [auditFetch, setAuditFetch] = useState<{
     key: string;
     data: Paginated<AuditLogEntryDto> | null;
+    clubLogs: Paginated<ClubAuditLogDto> | null;
+    eventLogs: Paginated<EventAuditLogEntryDto> | null;
     error: string | null;
-  }>({ key: "", data: null, error: null });
+  }>({ key: "", data: null, clubLogs: null, eventLogs: null, error: null });
 
   const usersLoading =
     activeTab === "users" && usersFetch.key !== usersRequestKey;
@@ -104,6 +165,8 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   const auditLoading =
     activeTab === "audit-log" && auditFetch.key !== auditRequestKey;
   const auditData = auditFetch.data;
+  const clubAuditData = auditFetch.clubLogs;
+  const eventAuditData = auditFetch.eventLogs;
   const auditError = auditFetch.error;
 
   const [editingUser, setEditingUser] = useState<AdminDirectoryUserDto | null>(
@@ -113,6 +176,8 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
 
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const usersTabRef = useRef<HTMLButtonElement>(null);
+  const clubsTabRef = useRef<HTMLButtonElement>(null);
+  const eventsTabRef = useRef<HTMLButtonElement>(null);
   const auditTabRef = useRef<HTMLButtonElement>(null);
 
   const updateUrlParams = useCallback(
@@ -212,6 +277,23 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
     userPageParam,
   ]);
 
+  // Load pending club count badge on initial mount.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/admin/clubs?status=pending&limit=1", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!controller.signal.aborted && body?.meta?.counts) {
+          setPendingClubsCount(Number(body.meta.counts.pending ?? 0));
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
   // Fetch audit logs when the Audit Log tab is active.
   useEffect(() => {
     if (activeTab !== "audit-log") return;
@@ -222,7 +304,14 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
     if (auditActionParam !== "all") query.set("action", auditActionParam);
     query.set("page", String(auditPageParam));
 
-    fetch(`/api/admin/audit-logs?${query.toString()}`, {
+    const endpoint =
+      auditKindParam === "clubs"
+        ? "/api/admin/club-audit-logs"
+        : auditKindParam === "events"
+          ? "/api/admin/event-audit-logs"
+          : "/api/admin/audit-logs";
+
+    fetch(`${endpoint}?${query.toString()}`, {
       signal: controller.signal,
       cache: "no-store",
     })
@@ -233,12 +322,26 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
             body?.error?.message || "Failed to load audit logs.",
           );
         }
-        return body as Paginated<AuditLogEntryDto>;
+        return body;
       })
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setAuditFetch({ key: auditRequestKey, data, error: null });
-        }
+      .then((body) => {
+        if (controller.signal.aborted) return;
+        setAuditFetch((prev) => ({
+          key: auditRequestKey,
+          data:
+            auditKindParam === "users"
+              ? (body as Paginated<AuditLogEntryDto>)
+              : prev.data,
+          clubLogs:
+            auditKindParam === "clubs"
+              ? (body as Paginated<ClubAuditLogDto>)
+              : prev.clubLogs,
+          eventLogs:
+            auditKindParam === "events"
+              ? (body as Paginated<EventAuditLogEntryDto>)
+              : prev.eventLogs,
+          error: null,
+        }));
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -246,8 +349,8 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         }
         if (!controller.signal.aborted) {
           setAuditFetch((prev) => ({
+            ...prev,
             key: auditRequestKey,
-            data: prev.data,
             error:
               error instanceof Error
                 ? error.message
@@ -259,6 +362,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
     return () => controller.abort();
   }, [
     activeTab,
+    auditKindParam,
     auditRequestKey,
     auditSearchParam,
     auditActionParam,
@@ -268,9 +372,18 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   function handleTabKeyDown(event: React.KeyboardEvent, tab: AdminTab) {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
-    const nextTab: AdminTab = tab === "users" ? "audit-log" : "users";
+    const order: AdminTab[] = ["users", "clubs", "events", "audit-log"];
+    const idx = order.indexOf(tab);
+    const delta = event.key === "ArrowRight" ? 1 : -1;
+    const nextTab = order[(idx + delta + order.length) % order.length];
     updateUrlParams({ tab: nextTab === "users" ? null : nextTab });
-    (nextTab === "users" ? usersTabRef : auditTabRef).current?.focus();
+    const refMap: Record<AdminTab, React.RefObject<HTMLButtonElement | null>> = {
+      users: usersTabRef,
+      clubs: clubsTabRef,
+      events: eventsTabRef,
+      "audit-log": auditTabRef,
+    };
+    refMap[nextTab].current?.focus();
   }
 
   function closeDialog() {
@@ -288,7 +401,8 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         <div>
           <h1 className={styles.title}>Admin Dashboard</h1>
           <p className={styles.subtitle}>
-            Manage user roles, account access, and administrative audit history.
+            Manage user roles, club verification, event moderation, and
+            administrative audit history.
           </p>
         </div>
       </div>
@@ -306,6 +420,37 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           onKeyDown={(event) => handleTabKeyDown(event, "users")}
         >
           User Management
+        </button>
+        <button
+          ref={clubsTabRef}
+          id="tab-clubs"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "clubs"}
+          aria-controls="panel-clubs"
+          className={`${styles.tab} ${activeTab === "clubs" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "clubs" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "clubs")}
+        >
+          <span>Club Management</span>
+          {pendingClubsCount > 0 && (
+            <span className={styles.tabBadge} title="Pending club approvals">
+              {pendingClubsCount}
+            </span>
+          )}
+        </button>
+        <button
+          ref={eventsTabRef}
+          id="tab-events"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "events"}
+          aria-controls="panel-events"
+          className={`${styles.tab} ${activeTab === "events" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "events" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "events")}
+        >
+          Event Moderation
         </button>
         <button
           ref={auditTabRef}
@@ -335,7 +480,16 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         </div>
       )}
 
-      {activeTab === "users" ? (
+      {activeTab === "clubs" ? (
+        <AdminClubManagement
+          onStatusNotice={(msg) => setStatusMessage(msg)}
+          onCountsChanged={(counts) => setPendingClubsCount(counts.pending)}
+        />
+      ) : activeTab === "events" ? (
+        <AdminEventModeration
+          onStatusNotice={(msg) => setStatusMessage(msg)}
+        />
+      ) : activeTab === "users" ? (
         <section
           id="panel-users"
           role="tabpanel"
@@ -664,16 +818,53 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           aria-labelledby="tab-audit-log"
           className={styles.card}
         >
+          <div className="flex flex-wrap gap-2 border-b border-[#e6e8ec] pb-3 mb-4">
+            {(
+              [
+                ["users", "User Access"],
+                ["clubs", "Club Governance"],
+                ["events", "Event Moderation"],
+              ] as const
+            ).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                className={`${styles.button} ${
+                  auditKindParam === kind ? styles.primaryButton : ""
+                }`}
+                onClick={() =>
+                  updateUrlParams({
+                    auditKind: kind === "users" ? null : kind,
+                    action: null,
+                    auditPage: null,
+                  })
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <div className={styles.auditToolbar}>
             <div className={styles.field}>
               <label htmlFor="admin-audit-search">
-                Search actor, target, or reason
+                {auditKindParam === "clubs"
+                  ? "Search club, actor, target, or reason"
+                  : auditKindParam === "events"
+                    ? "Search event title, actor, or reason"
+                    : "Search actor, target, or reason"}
               </label>
               <input
                 id="admin-audit-search"
                 type="search"
                 className={styles.input}
-                placeholder="Search actor, target, or reason..."
+                placeholder={
+                  auditKindParam === "clubs"
+                    ? "Search club, actor, target, or reason..."
+                    : auditKindParam === "events"
+                      ? "Search event title, actor, or reason..."
+                      : "Search actor, target, or reason..."
+                }
                 value={auditSearchInput}
                 onChange={(event) => setAuditSearchInput(event.target.value)}
               />
@@ -693,18 +884,30 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                 }
               >
                 <option value="all">All actions</option>
-                <option value="role_changed">
-                  {ACTION_LABELS.role_changed}
-                </option>
-                <option value="account_suspended">
-                  {ACTION_LABELS.account_suspended}
-                </option>
-                <option value="account_reactivated">
-                  {ACTION_LABELS.account_reactivated}
-                </option>
-                <option value="role_and_status_changed">
-                  {ACTION_LABELS.role_and_status_changed}
-                </option>
+                {auditKindParam === "users" &&
+                  (Object.keys(ACTION_LABELS) as AdminAuditAction[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {ACTION_LABELS[key]}
+                      </option>
+                    ),
+                  )}
+                {auditKindParam === "clubs" &&
+                  (Object.keys(CLUB_AUDIT_LABELS) as ClubAuditAction[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {CLUB_AUDIT_LABELS[key]}
+                      </option>
+                    ),
+                  )}
+                {auditKindParam === "events" &&
+                  (Object.keys(EVENT_AUDIT_LABELS) as EventAuditAction[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {EVENT_AUDIT_LABELS[key]}
+                      </option>
+                    ),
+                  )}
               </select>
             </div>
           </div>
@@ -722,7 +925,247 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
             </div>
           )}
 
-          {auditLoading && !auditData ? (
+          {auditKindParam === "clubs" ? (
+            auditLoading && !clubAuditData ? (
+              <p role="status" className="py-8 text-center text-sm text-[#505965]">
+                Loading club governance logs…
+              </p>
+            ) : clubAuditData && clubAuditData.items.length === 0 ? (
+              <div className={styles.emptyState}>
+                <p className="m-0 font-semibold text-[#1f2328]">
+                  No club governance entries found
+                </p>
+                <p className="m-0 text-sm">
+                  Club approvals, rejections, suspensions, and roster changes
+                  appear here.
+                </p>
+              </div>
+            ) : (
+              clubAuditData && (
+                <>
+                  <div className={`${styles.tableWrap} mt-4`}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>When</th>
+                          <th>Club</th>
+                          <th>Actor</th>
+                          <th>Action &amp; Target</th>
+                          <th>Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {clubAuditData.items.map((entry) => (
+                          <tr key={entry.id}>
+                            <td className={styles.secondaryText}>
+                              {formatAdminTimestamp(entry.createdAt)}
+                            </td>
+                            <td className={styles.primaryText}>
+                              {entry.clubNameSnapshot}
+                            </td>
+                            <td>
+                              <div className={styles.primaryText}>
+                                {entry.actorNameSnapshot}
+                              </div>
+                              <div className={styles.secondaryText}>
+                                {entry.actorEmailSnapshot}
+                              </div>
+                            </td>
+                            <td>
+                              <span
+                                className={`${styles.badge} ${
+                                  entry.action === "suspended" ||
+                                  entry.action === "rejected"
+                                    ? styles.badgeSuspended
+                                    : entry.action === "approved" ||
+                                        entry.action === "reactivated"
+                                      ? styles.badgeActive
+                                      : styles.badgeRole
+                                }`}
+                              >
+                                {CLUB_AUDIT_LABELS[entry.action]}
+                              </span>
+                              {entry.targetNameSnapshot && (
+                                <div className={styles.secondaryText}>
+                                  {entry.targetNameSnapshot} (
+                                  {entry.targetEmailSnapshot})
+                                </div>
+                              )}
+                            </td>
+                            <td className={styles.secondaryText}>
+                              {entry.reason || "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className={styles.pagination}>
+                    <span>
+                      Page {clubAuditData.page} of{" "}
+                      {Math.max(clubAuditData.totalPages, 1)} (
+                      {clubAuditData.total} entries)
+                    </span>
+                    <div className={styles.paginationActions}>
+                      <button
+                        type="button"
+                        className={styles.button}
+                        disabled={clubAuditData.page <= 1 || auditLoading}
+                        onClick={() =>
+                          updateUrlParams({
+                            auditPage:
+                              clubAuditData.page - 1 <= 1
+                                ? null
+                                : String(clubAuditData.page - 1),
+                          })
+                        }
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.button}
+                        disabled={
+                          clubAuditData.page >= clubAuditData.totalPages ||
+                          auditLoading
+                        }
+                        onClick={() =>
+                          updateUrlParams({
+                            auditPage: String(clubAuditData.page + 1),
+                          })
+                        }
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )
+            )
+          ) : auditKindParam === "events" ? (
+            auditLoading && !eventAuditData ? (
+              <p role="status" className="py-8 text-center text-sm text-[#505965]">
+                Loading event moderation logs…
+              </p>
+            ) : eventAuditData && eventAuditData.items.length === 0 ? (
+              <div className={styles.emptyState}>
+                <p className="m-0 font-semibold text-[#1f2328]">
+                  No event audit entries found
+                </p>
+                <p className="m-0 text-sm">
+                  Event publications, cancellations, and UC16 admin removals
+                  appear here.
+                </p>
+              </div>
+            ) : (
+              eventAuditData && (
+                <>
+                  <div className={`${styles.tableWrap} mt-4`}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>When</th>
+                          <th>Event</th>
+                          <th>Actor</th>
+                          <th>Action</th>
+                          <th>Reason &amp; Delivery</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {eventAuditData.items.map((entry) => {
+                          const delivery = entry.metadata?.emailDelivery as
+                            | { recipientCount?: number }
+                            | undefined;
+                          return (
+                            <tr key={entry.id}>
+                              <td className={styles.secondaryText}>
+                                {formatAdminTimestamp(entry.createdAt)}
+                              </td>
+                              <td className={styles.primaryText}>
+                                {entry.eventTitleSnapshot}
+                              </td>
+                              <td>
+                                <div className={styles.primaryText}>
+                                  {entry.actorNameSnapshot}
+                                </div>
+                                <div className={styles.secondaryText}>
+                                  {entry.actorEmailSnapshot} (
+                                  {ROLE_LABELS[entry.actorRole]})
+                                </div>
+                              </td>
+                              <td>
+                                <span
+                                  className={`${styles.badge} ${
+                                    entry.action === "cancelled" ||
+                                    entry.action === "soft_deleted" ||
+                                    entry.action === "hard_deleted"
+                                      ? styles.badgeSuspended
+                                      : entry.action === "published"
+                                        ? styles.badgeActive
+                                        : styles.badgeRole
+                                  }`}
+                                >
+                                  {EVENT_AUDIT_LABELS[entry.action]}
+                                </span>
+                              </td>
+                              <td className={styles.secondaryText}>
+                                <div>{entry.reason || "—"}</div>
+                                {delivery?.recipientCount ? (
+                                  <div className="mt-1 text-xs font-semibold text-[#003f88]">
+                                    Emailed {delivery.recipientCount} organizer
+                                    contact(s)
+                                  </div>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className={styles.pagination}>
+                    <span>
+                      Page {eventAuditData.page} of{" "}
+                      {Math.max(eventAuditData.totalPages, 1)} (
+                      {eventAuditData.total} entries)
+                    </span>
+                    <div className={styles.paginationActions}>
+                      <button
+                        type="button"
+                        className={styles.button}
+                        disabled={eventAuditData.page <= 1 || auditLoading}
+                        onClick={() =>
+                          updateUrlParams({
+                            auditPage:
+                              eventAuditData.page - 1 <= 1
+                                ? null
+                                : String(eventAuditData.page - 1),
+                          })
+                        }
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.button}
+                        disabled={
+                          eventAuditData.page >= eventAuditData.totalPages ||
+                          auditLoading
+                        }
+                        onClick={() =>
+                          updateUrlParams({
+                            auditPage: String(eventAuditData.page + 1),
+                          })
+                        }
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )
+            )
+          ) : auditLoading && !auditData ? (
             <p role="status" className="py-8 text-center text-sm text-[#505965]">
               Loading audit log…
             </p>

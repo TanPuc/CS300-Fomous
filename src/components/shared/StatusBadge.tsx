@@ -1,6 +1,6 @@
 import styles from "./EventPrimitives.module.css";
 
-type StatusTone = "upcoming" | "happening" | "past" | "neutral";
+type StatusTone = "upcoming" | "happening" | "past" | "cancelled" | "draft" | "neutral";
 
 type StatusBadgeProps = {
   children: string;
@@ -17,6 +17,8 @@ export function StatusBadge({
     upcoming: styles.upcoming,
     happening: styles.happening,
     past: styles.past,
+    cancelled: styles.cancelled,
+    draft: styles.draft,
     neutral: styles.neutral,
   }[tone];
 

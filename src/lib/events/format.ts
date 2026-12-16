@@ -70,6 +70,44 @@ export function formatEventDateTimeFull(iso: string): string {
   return `${formatEventDateFull(iso)} · ${timeFormatter.format(date)} (GMT+7)`;
 }
 
+const vnInputPartsFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: EVENT_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function formatIsoToVietnamLocalInput(
+  iso: string | null | undefined,
+): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = vnInputPartsFormatter.formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
+}
+
+export function parseVietnamLocalInputToIso(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (/([zZ]|[+-]\d{2}:\d{2})$/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+  }
+  const parsed = new Date(`${trimmed}:00+07:00`);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString();
+  }
+  const fallback = new Date(`${trimmed}+07:00`);
+  return Number.isNaN(fallback.getTime()) ? "" : fallback.toISOString();
+}
+
 export function formatLocationSummary(
   event: Pick<EventSummaryDto, "locationName" | "meetingUrl">,
 ): string {

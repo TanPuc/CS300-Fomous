@@ -1,5 +1,15 @@
-import { index, pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { clubs } from "./clubs";
+import { clubMembershipRoleEnum } from "./enums";
 import { users } from "./users";
 
 export const clubMemberships = pgTable(
@@ -12,6 +22,11 @@ export const clubMemberships = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    clubRole: clubMembershipRoleEnum("club_role")
+      .notNull()
+      .default("organizer"),
+    memberTitle: text("member_title"),
+    notes: text("notes"),
     grantedBy: uuid("granted_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -32,6 +47,15 @@ export const clubMemberships = pgTable(
     ),
     index("club_memberships_user_id_idx").on(table.userId),
     index("club_memberships_granted_by_idx").on(table.grantedBy),
+    index("club_memberships_club_role_idx").on(table.clubId, table.clubRole),
+    check(
+      "club_memberships_member_title_length",
+      sql`${table.memberTitle} IS NULL OR (length(btrim(${table.memberTitle})) > 0 AND length(${table.memberTitle}) <= 100)`,
+    ),
+    check(
+      "club_memberships_notes_length",
+      sql`${table.notes} IS NULL OR (length(btrim(${table.notes})) > 0 AND length(${table.notes}) <= 300)`,
+    ),
   ],
 );
 

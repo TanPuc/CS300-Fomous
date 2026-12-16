@@ -1,3 +1,6 @@
+import type { DrlSubcategoryCode } from "./drl";
+import type { EventAuditAction, UserRole } from "@/database/schema";
+
 export type EventLifecycle = "upcoming" | "happening_now" | "archived";
 export type EventPublicationStatus = "draft" | "published" | "cancelled";
 export type EventFormat = "Online" | "Offline" | "Hybrid";
@@ -55,6 +58,10 @@ export interface EventSummaryDto {
   lifecycle: EventLifecycle;
   format: EventFormat;
   hasDrl: boolean;
+  capacity?: number | null;
+  drlPoints?: number | null;
+  drlCategory?: DrlSubcategoryCode | null;
+  deletionReason?: string | null;
   category: string;
   club: EventClubDto | null;
   tags: EventTagDto[];
@@ -103,5 +110,64 @@ export interface ApiErrorResponse {
   error: {
     code: string;
     message: string;
+    fieldErrors?: Record<string, string>;
   };
+}
+
+export interface ManagedClubOption {
+  id: string;
+  name: string;
+  slug: string;
+  status: "pending" | "verified" | "suspended";
+  statusReason?: string | null;
+  logoUrl: string | null;
+}
+
+export interface OrganizerEventDto extends EventSummaryDto {
+  clubId: string | null;
+  registeredCount: number;
+  syncedCalendarCount: number;
+  canHardDelete: boolean;
+  isArchived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EventAuditNoticeDto {
+  id: string;
+  eventId: string | null;
+  clubId: string | null;
+  actorRole: UserRole;
+  actorNameSnapshot: string;
+  eventTitleSnapshot: string;
+  action: EventAuditAction;
+  reason: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface OrganizerEventDetailDto extends OrganizerEventDto {
+  publishedAt: string | null;
+  cancelledAt: string | null;
+  updatedByName: string | null;
+  createdByName: string | null;
+  resources: EventResourceDto[];
+  auditLogs: EventAuditNoticeDto[];
+}
+
+export interface EventRegistrantDto {
+  registrationId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  studentId: string | null;
+  faculty: string | null;
+  registeredAt: string;
+  calendarSyncStatus: "pending" | "synced" | "failed" | "removed" | null;
+}
+
+export interface EventConflictPayload {
+  latestEvent: OrganizerEventDetailDto;
+  updatedByName: string | null;
+  updatedAt: string;
 }
