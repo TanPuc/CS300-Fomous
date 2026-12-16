@@ -1,4 +1,13 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useTagSubscriptions } from "@/hooks/useTagSubscriptions";
+import {
+  buildGuestLoginRedirect,
+  subscribeClub,
+  unsubscribeClub,
+} from "@/lib/api/subscriptions";
 import {
   buildGoogleCalendarUrl,
   formatEventDateFull,
@@ -11,40 +20,133 @@ import {
   isRegistrationOpen,
 } from "@/lib/events/format";
 import { toRegistrationEvent } from "@/lib/events/registration";
-import type { EventDetailDto, EventResourceType } from "@/lib/events/types";
+import type { EventDetailDto } from "@/lib/events/types";
+import type { AppRole } from "@/lib/rbac";
 import { StatusBadge } from "../shared/StatusBadge";
 import { TagChip } from "../shared/TagChip";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
+import { FollowableTagChip } from "../subscriptions/FollowableTagChip";
+import { CheckIcon, PlusIcon } from "../subscriptions/Icons";
+import { SubscriptionToast } from "../subscriptions/SubscriptionToast";
+import { UnsubscribeConfirmModal } from "../subscriptions/UnsubscribeConfirmModal";
 import EventCard from "./EventCard";
 import EventRegistrationSection from "../registration/EventRegistrationSection";
 import styles from "./EventDetails.module.css";
+import EventResourceCard from "./EventResourceCard";
 
 type EventDetailsProps = {
+  role?: AppRole;
   event: EventDetailDto;
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialIsRegistered?: boolean;
   registeredEventIds?: string[];
-};
-
-const RESOURCE_LABELS: Record<EventResourceType, string> = {
-  recap: "Recap",
-  slides: "Slides",
-  photos: "Photos",
-  video: "Video",
-  link: "Link",
-  other: "Resource",
+  initialFollowedTagIds?: string[];
+  initialIsSubscribedToClub?: boolean;
 };
 
 export default function EventDetails({
+  role = "guest",
   event,
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialIsRegistered = false,
   registeredEventIds = [],
+  initialFollowedTagIds = [],
+  initialIsSubscribedToClub = false,
 }: EventDetailsProps) {
   const registeredSet = new Set(registeredEventIds);
+  const [isSubscribedToClub, setIsSubscribedToClub] = useState(
+    initialIsSubscribedToClub,
+  );
+  const [isMutatingClub, setIsMutatingClub] = useState(false);
+  const [isUnsubscribeOpen, setIsUnsubscribeOpen] = useState(false);
+  const pendingClubHandledRef = useRef(false);
+
+  const {
+    followedTagIds,
+    pendingTagIds,
+    toast,
+    showToast,
+    dismissToast,
+    toggleTagFollow,
+  } = useTagSubscriptions(initialFollowedTagIds, isAuthenticated);
+
+  useEffect(() => {
+    if (!isAuthenticated || !event.club || pendingClubHandledRef.current) return;
+    const url = new URL(window.location.href);
+    const pendingClub = url.searchParams.get("pendingClub");
+    if (!pendingClub) return;
+
+    pendingClubHandledRef.current = true;
+    url.searchParams.delete("pendingClub");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+
+    void subscribeClub(pendingClub)
+      .then((res) => {
+        if (res.data.clubId === event.club?.id) {
+          setIsSubscribedToClub(true);
+        }
+        showToast("success", `Following ${event.club?.name ?? "club"}.`);
+      })
+      .catch((err) => {
+        showToast(
+          "error",
+          err instanceof Error ? err.message : "Unable to follow club.",
+        );
+      });
+  }, [event.club, isAuthenticated, showToast]);
+
+  const handleFollowClubClick = async () => {
+    if (!event.club) return;
+    if (!isAuthenticated) {
+      window.location.assign(
+        buildGuestLoginRedirect({ pendingClub: event.club.id }),
+      );
+      return;
+    }
+
+    if (isSubscribedToClub) {
+      setIsUnsubscribeOpen(true);
+      return;
+    }
+
+    if (isMutatingClub) return;
+    setIsMutatingClub(true);
+    try {
+      await subscribeClub(event.club.id, true);
+      setIsSubscribedToClub(true);
+      showToast("success", `Following ${event.club.name}.`);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Unable to follow club.",
+      );
+    } finally {
+      setIsMutatingClub(false);
+    }
+  };
+
+  const handleConfirmUnsubscribe = async () => {
+    if (!event.club || isMutatingClub) return;
+    setIsMutatingClub(true);
+    try {
+      await unsubscribeClub(event.club.id);
+      setIsSubscribedToClub(false);
+      setIsUnsubscribeOpen(false);
+      showToast("success", `Unsubscribed from ${event.club.name}.`);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Unable to unsubscribe.",
+      );
+    } finally {
+      setIsMutatingClub(false);
+    }
+  };
+
+  const drlTag = event.tags.find((tag) => tag.slug === "drl");
   const statusTone = getLifecycleTone(event.lifecycle);
   const statusLabel = getLifecycleLabel(event.lifecycle);
   const dateLabel = formatEventDateFull(event.startAt);
@@ -75,7 +177,7 @@ export default function EventDetails({
 
   return (
     <div className={styles.page}>
-      <TopNavbar />
+      <TopNavbar role={role} />
 
       <main className={styles.main}>
         <Link className={styles.backLink} href="/events">
@@ -102,11 +204,28 @@ export default function EventDetails({
             <StatusBadge>{event.format}</StatusBadge>
             <StatusBadge>{event.category}</StatusBadge>
             {event.tags
-              .filter((tag) => tag.slug !== "drl" && tag.name !== event.category)
+              .filter((tag) => tag.slug !== "drl")
               .map((tag) => (
-                <TagChip key={tag.id}>{tag.name}</TagChip>
+                <FollowableTagChip
+                  key={tag.id}
+                  tag={tag}
+                  isFollowed={followedTagIds.has(tag.id)}
+                  isPending={pendingTagIds.has(tag.id)}
+                  onToggleFollow={toggleTagFollow}
+                />
               ))}
-            {event.hasDrl && <TagChip tone="drl">DRL eligible</TagChip>}
+            {drlTag ? (
+              <FollowableTagChip
+                tag={drlTag}
+                label="DRL eligible"
+                tone="drl"
+                isFollowed={followedTagIds.has(drlTag.id)}
+                isPending={pendingTagIds.has(drlTag.id)}
+                onToggleFollow={toggleTagFollow}
+              />
+            ) : (
+              event.hasDrl && <TagChip tone="drl">DRL eligible</TagChip>
+            )}
           </div>
           <h1 id="event-title">{event.title}</h1>
         </section>
@@ -141,7 +260,10 @@ export default function EventDetails({
                 aria-labelledby="resources-title"
               >
                 <h2 id="resources-title">Resources &amp; materials</h2>
-                <ul className={styles.resourceList}>
+
+                <EventResourceCard resources={event.resources} />
+
+                {/* <ul className={styles.resourceList}>
                   {event.resources.map((resource) => (
                     <li className={styles.resourceItem} key={resource.id}>
                       <div className={styles.resourceMeta}>
@@ -164,7 +286,7 @@ export default function EventDetails({
                       )}
                     </li>
                   ))}
-                </ul>
+                </ul> */}
               </section>
             )}
 
@@ -279,29 +401,68 @@ export default function EventDetails({
 
             <section className={styles.hostPanel}>
               <h2>Hosted by</h2>
-              <div className={styles.host}>
-                <span className={styles.clubMark} aria-hidden="true">
-                  {clubInitials}
-                </span>
-                <div>
-                  <p>{clubName}</p>
-                  <span>
-                    {event.club ? "Verified HCMUS club" : "HCMUS campus event"}
+              {event.club ? (
+                <Link
+                  href={`/clubs/${event.club.slug}`}
+                  className={styles.hostLink}
+                >
+                  <div className={styles.host}>
+                    <span className={styles.clubMark} aria-hidden="true">
+                      {clubInitials}
+                    </span>
+                    <div>
+                      <p>{clubName}</p>
+                      <span>Verified HCMUS club</span>
+                    </div>
+                  </div>
+                </Link>
+              ) : (
+                <div className={styles.host}>
+                  <span className={styles.clubMark} aria-hidden="true">
+                    {clubInitials}
                   </span>
+                  <div>
+                    <p>{clubName}</p>
+                    <span>HCMUS campus event</span>
+                  </div>
                 </div>
-              </div>
+              )}
               {event.club?.description && (
                 <p className={styles.clubDescription}>
                   {event.club.description}
                 </p>
               )}
               {event.club && (
-                <Link
-                  className={styles.followButton}
-                  href={`/events?club=${encodeURIComponent(event.club.slug)}`}
-                >
-                  View club events
-                </Link>
+                <div className={styles.hostActions}>
+                  <button
+                    type="button"
+                    disabled={isMutatingClub}
+                    className={
+                      isSubscribedToClub
+                        ? styles.hostFollowingButton
+                        : styles.hostSubscribeButton
+                    }
+                    onClick={handleFollowClubClick}
+                  >
+                    {isSubscribedToClub ? (
+                      <>
+                        <CheckIcon size={13} />
+                        <span>Following</span>
+                      </>
+                    ) : (
+                      <>
+                        <PlusIcon size={13} />
+                        <span>{isMutatingClub ? "Following..." : "Follow"}</span>
+                      </>
+                    )}
+                  </button>
+                  <Link
+                    className={styles.followButton}
+                    href={`/clubs/${event.club.slug}`}
+                  >
+                    View club profile
+                  </Link>
+                </div>
               )}
             </section>
           </aside>
@@ -318,6 +479,9 @@ export default function EventDetails({
                   isAuthenticated={isAuthenticated}
                   hasGoogleCalendarLinked={hasGoogleCalendarLinked}
                   initialIsRegistered={registeredSet.has(relatedEvent.id)}
+                  followedTagIds={followedTagIds}
+                  pendingTagIds={pendingTagIds}
+                  onToggleTag={toggleTagFollow}
                 />
               ))}
             </div>
@@ -326,6 +490,16 @@ export default function EventDetails({
       </main>
 
       <SiteFooter />
+
+      <UnsubscribeConfirmModal
+        isOpen={isUnsubscribeOpen}
+        clubName={clubName}
+        isSubmitting={isMutatingClub}
+        onClose={() => setIsUnsubscribeOpen(false)}
+        onConfirm={handleConfirmUnsubscribe}
+      />
+
+      <SubscriptionToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }

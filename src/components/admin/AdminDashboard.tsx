@@ -1,0 +1,950 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import type { AdminAuditAction, UserRole } from "@/database/schema";
+import type { Paginated } from "@/database/repositories/types";
+import { ROLE_LABELS } from "@/lib/rbac";
+import styles from "./AdminDashboard.module.css";
+import EditUserDialog, {
+  formatAdminTimestamp,
+  type AdminDirectoryUserDto,
+} from "./EditUserDialog";
+
+type AdminTab = "users" | "audit-log";
+
+type AuditLogEntryDto = {
+  id: string;
+  actorId: string | null;
+  targetUserId: string | null;
+  action: AdminAuditAction;
+  previousRole: UserRole;
+  newRole: UserRole;
+  previousIsActive: boolean;
+  newIsActive: boolean;
+  reason: string | null;
+  actorNameSnapshot: string;
+  actorEmailSnapshot: string;
+  targetNameSnapshot: string;
+  targetEmailSnapshot: string;
+  createdAt: string;
+};
+
+type AdminDashboardProps = {
+  currentUserId: string;
+};
+
+const ACTION_LABELS: Record<AdminAuditAction, string> = {
+  role_changed: "Role changed",
+  account_suspended: "Account suspended",
+  account_reactivated: "Account reactivated",
+  role_and_status_changed: "Role & status changed",
+};
+
+const SORT_OPTIONS = [
+  { value: "createdAt:desc", label: "Newest joined" },
+  { value: "createdAt:asc", label: "Oldest joined" },
+  { value: "fullName:asc", label: "Name (A–Z)" },
+  { value: "email:asc", label: "Email (A–Z)" },
+  { value: "lastLoginAt:desc", label: "Recent login" },
+  { value: "role:asc", label: "Role" },
+] as const;
+
+function parseTab(raw: string | null): AdminTab {
+  return raw === "audit-log" ? "audit-log" : "users";
+}
+
+function parsePage(raw: string | null): number {
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 1 ? num : 1;
+}
+
+export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const activeTab = parseTab(searchParams.get("tab"));
+  const userSearchParam = searchParams.get("search") ?? "";
+  const userRoleParam = searchParams.get("role") ?? "all";
+  const userStatusParam = searchParams.get("status") ?? "all";
+  const userSortByParam = searchParams.get("sortBy") ?? "createdAt";
+  const userSortOrderParam = searchParams.get("sortOrder") ?? "desc";
+  const userPageParam = parsePage(searchParams.get("page"));
+
+  const auditSearchParam = searchParams.get("auditSearch") ?? "";
+  const auditActionParam = searchParams.get("action") ?? "all";
+  const auditPageParam = parsePage(searchParams.get("auditPage"));
+
+  const [userSearchInput, setUserSearchInput] = useState(userSearchParam);
+  const [auditSearchInput, setAuditSearchInput] = useState(auditSearchParam);
+  const [usersRefreshTick, setUsersRefreshTick] = useState(0);
+  const [auditRefreshTick, setAuditRefreshTick] = useState(0);
+
+  const usersRequestKey = `${userSearchParam}|${userRoleParam}|${userStatusParam}|${userSortByParam}|${userSortOrderParam}|${userPageParam}|${usersRefreshTick}`;
+  const auditRequestKey = `${auditSearchParam}|${auditActionParam}|${auditPageParam}|${auditRefreshTick}`;
+
+  const [usersFetch, setUsersFetch] = useState<{
+    key: string;
+    data: Paginated<AdminDirectoryUserDto> | null;
+    error: string | null;
+  }>({ key: "", data: null, error: null });
+
+  const [auditFetch, setAuditFetch] = useState<{
+    key: string;
+    data: Paginated<AuditLogEntryDto> | null;
+    error: string | null;
+  }>({ key: "", data: null, error: null });
+
+  const usersLoading =
+    activeTab === "users" && usersFetch.key !== usersRequestKey;
+  const usersData = usersFetch.data;
+  const usersError = usersFetch.error;
+
+  const auditLoading =
+    activeTab === "audit-log" && auditFetch.key !== auditRequestKey;
+  const auditData = auditFetch.data;
+  const auditError = auditFetch.error;
+
+  const [editingUser, setEditingUser] = useState<AdminDirectoryUserDto | null>(
+    null,
+  );
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const usersTabRef = useRef<HTMLButtonElement>(null);
+  const auditTabRef = useRef<HTMLButtonElement>(null);
+
+  const updateUrlParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null || value === "" || value === "all") {
+          next.delete(key);
+        } else {
+          next.set(key, value);
+        }
+      }
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, {
+        scroll: false,
+      });
+    },
+    [pathname, router, searchParams],
+  );
+
+  // Debounce user directory search sync to URL.
+  useEffect(() => {
+    if (userSearchInput.trim() === userSearchParam.trim()) return;
+    const handle = window.setTimeout(() => {
+      updateUrlParams({
+        search: userSearchInput.trim() || null,
+        page: null,
+      });
+    }, 180);
+    return () => window.clearTimeout(handle);
+  }, [userSearchInput, userSearchParam, updateUrlParams]);
+
+  // Debounce audit log search sync to URL.
+  useEffect(() => {
+    if (auditSearchInput.trim() === auditSearchParam.trim()) return;
+    const handle = window.setTimeout(() => {
+      updateUrlParams({
+        auditSearch: auditSearchInput.trim() || null,
+        auditPage: null,
+      });
+    }, 180);
+    return () => window.clearTimeout(handle);
+  }, [auditSearchInput, auditSearchParam, updateUrlParams]);
+
+  // Fetch user directory when the User Management tab is active.
+  useEffect(() => {
+    if (activeTab !== "users") return;
+    const controller = new AbortController();
+
+    const query = new URLSearchParams();
+    if (userSearchParam) query.set("search", userSearchParam);
+    if (userRoleParam !== "all") query.set("role", userRoleParam);
+    if (userStatusParam !== "all") query.set("status", userStatusParam);
+    if (userSortByParam) query.set("sortBy", userSortByParam);
+    if (userSortOrderParam) query.set("sortOrder", userSortOrderParam);
+    query.set("page", String(userPageParam));
+
+    fetch(`/api/admin/users?${query.toString()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(body?.error?.message || "Failed to load users.");
+        }
+        return body as Paginated<AdminDirectoryUserDto>;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setUsersFetch({ key: usersRequestKey, data, error: null });
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setUsersFetch((prev) => ({
+            key: usersRequestKey,
+            data: prev.data,
+            error:
+              error instanceof Error ? error.message : "Failed to load users.",
+          }));
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    activeTab,
+    usersRequestKey,
+    userSearchParam,
+    userRoleParam,
+    userStatusParam,
+    userSortByParam,
+    userSortOrderParam,
+    userPageParam,
+  ]);
+
+  // Fetch audit logs when the Audit Log tab is active.
+  useEffect(() => {
+    if (activeTab !== "audit-log") return;
+    const controller = new AbortController();
+
+    const query = new URLSearchParams();
+    if (auditSearchParam) query.set("search", auditSearchParam);
+    if (auditActionParam !== "all") query.set("action", auditActionParam);
+    query.set("page", String(auditPageParam));
+
+    fetch(`/api/admin/audit-logs?${query.toString()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(
+            body?.error?.message || "Failed to load audit logs.",
+          );
+        }
+        return body as Paginated<AuditLogEntryDto>;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setAuditFetch({ key: auditRequestKey, data, error: null });
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setAuditFetch((prev) => ({
+            key: auditRequestKey,
+            data: prev.data,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Failed to load audit logs.",
+          }));
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    activeTab,
+    auditRequestKey,
+    auditSearchParam,
+    auditActionParam,
+    auditPageParam,
+  ]);
+
+  function handleTabKeyDown(event: React.KeyboardEvent, tab: AdminTab) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const nextTab: AdminTab = tab === "users" ? "audit-log" : "users";
+    updateUrlParams({ tab: nextTab === "users" ? null : nextTab });
+    (nextTab === "users" ? usersTabRef : auditTabRef).current?.focus();
+  }
+
+  function closeDialog() {
+    setEditingUser(null);
+    window.requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  }
+
+  const sortValue = `${userSortByParam}:${userSortOrderParam}`;
+
+  return (
+    <main className={styles.main}>
+      <div className={styles.header}>
+        <div>
+          <h1 className={styles.title}>Admin Dashboard</h1>
+          <p className={styles.subtitle}>
+            Manage user roles, account access, and administrative audit history.
+          </p>
+        </div>
+      </div>
+
+      <div className={styles.tabs} role="tablist" aria-label="Admin sections">
+        <button
+          ref={usersTabRef}
+          id="tab-users"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "users"}
+          aria-controls="panel-users"
+          className={`${styles.tab} ${activeTab === "users" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: null })}
+          onKeyDown={(event) => handleTabKeyDown(event, "users")}
+        >
+          User Management
+        </button>
+        <button
+          ref={auditTabRef}
+          id="tab-audit-log"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "audit-log"}
+          aria-controls="panel-audit-log"
+          className={`${styles.tab} ${activeTab === "audit-log" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "audit-log" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "audit-log")}
+        >
+          Audit Log
+        </button>
+      </div>
+
+      {statusMessage && (
+        <div role="status" className={styles.statusBanner}>
+          <span>{statusMessage}</span>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => setStatusMessage(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {activeTab === "users" ? (
+        <section
+          id="panel-users"
+          role="tabpanel"
+          aria-labelledby="tab-users"
+          className={styles.card}
+        >
+          <div className={styles.toolbar}>
+            <div className={styles.field}>
+              <label htmlFor="admin-user-search">
+                Search name, email, or student ID
+              </label>
+              <input
+                id="admin-user-search"
+                type="search"
+                className={styles.input}
+                placeholder="Search name, email, or student ID..."
+                value={userSearchInput}
+                onChange={(event) => setUserSearchInput(event.target.value)}
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="admin-user-role">Role</label>
+              <select
+                id="admin-user-role"
+                className={styles.select}
+                value={userRoleParam}
+                onChange={(event) =>
+                  updateUrlParams({
+                    role: event.target.value,
+                    page: null,
+                  })
+                }
+              >
+                <option value="all">All roles</option>
+                <option value="student">{ROLE_LABELS.student}</option>
+                <option value="club_organizer">
+                  {ROLE_LABELS.club_organizer}
+                </option>
+                <option value="platform_admin">
+                  {ROLE_LABELS.platform_admin}
+                </option>
+              </select>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="admin-user-status">Status</label>
+              <select
+                id="admin-user-status"
+                className={styles.select}
+                value={userStatusParam}
+                onChange={(event) =>
+                  updateUrlParams({
+                    status: event.target.value,
+                    page: null,
+                  })
+                }
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="admin-user-sort">Sort by</label>
+              <select
+                id="admin-user-sort"
+                className={styles.select}
+                value={sortValue}
+                onChange={(event) => {
+                  const [sortBy, sortOrder] = event.target.value.split(":");
+                  updateUrlParams({
+                    sortBy: sortBy === "createdAt" ? null : sortBy,
+                    sortOrder: sortOrder === "desc" ? null : sortOrder,
+                    page: null,
+                  });
+                }}
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {usersError && (
+            <div role="alert" className={`${styles.errorBanner} mt-4`}>
+              <span>{usersError}</span>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => setUsersRefreshTick((tick) => tick + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {usersLoading && !usersData ? (
+            <p role="status" className="py-8 text-center text-sm text-[#505965]">
+              Loading user directory…
+            </p>
+          ) : usersData && usersData.items.length === 0 ? (
+            <div className={styles.emptyState}>
+              <p className="m-0 font-semibold text-[#1f2328]">
+                No matching user accounts
+              </p>
+              <p className="m-0 text-sm">
+                Try adjusting your search keywords or filters.
+              </p>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => {
+                  setUserSearchInput("");
+                  updateUrlParams({
+                    search: null,
+                    role: null,
+                    status: null,
+                    sortBy: null,
+                    sortOrder: null,
+                    page: null,
+                  });
+                }}
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            usersData && (
+              <>
+                <div className={`${styles.tableWrap} mt-4`}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>User</th>
+                        <th>Student ID &amp; Faculty</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Last Login</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usersData.items.map((account) => {
+                        const isSelf = account.id === currentUserId;
+                        return (
+                          <tr key={account.id}>
+                            <td>
+                              <div className={styles.primaryText}>
+                                {account.fullName}
+                                {isSelf && (
+                                  <span
+                                    className={`${styles.badge} ${styles.badgeYou}`}
+                                  >
+                                    You
+                                  </span>
+                                )}
+                              </div>
+                              <div className={styles.secondaryText}>
+                                {account.email}
+                              </div>
+                            </td>
+                            <td>
+                              <div className={styles.primaryText}>
+                                {account.studentId || "—"}
+                              </div>
+                              <div className={styles.secondaryText}>
+                                {account.faculty || "No faculty set"}
+                              </div>
+                            </td>
+                            <td>
+                              <span
+                                className={`${styles.badge} ${styles.badgeRole}`}
+                              >
+                                {ROLE_LABELS[account.role]}
+                              </span>
+                            </td>
+                            <td>
+                              <span
+                                className={`${styles.badge} ${
+                                  account.isActive
+                                    ? styles.badgeActive
+                                    : styles.badgeSuspended
+                                }`}
+                              >
+                                {account.isActive ? "Active" : "Suspended"}
+                              </span>
+                            </td>
+                            <td className={styles.secondaryText}>
+                              {formatAdminTimestamp(account.lastLoginAt)}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className={styles.button}
+                                aria-label={`Edit User ${account.fullName}`}
+                                onClick={(event) => {
+                                  lastTriggerRef.current = event.currentTarget;
+                                  setEditingUser(account);
+                                }}
+                              >
+                                Edit User
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className={`${styles.mobileList} mt-4`}>
+                  {usersData.items.map((account) => {
+                    const isSelf = account.id === currentUserId;
+                    return (
+                      <article key={account.id} className={styles.mobileCard}>
+                        <div className={styles.mobileCardTop}>
+                          <div>
+                            <div className={styles.primaryText}>
+                              {account.fullName}
+                              {isSelf && (
+                                <span
+                                  className={`${styles.badge} ${styles.badgeYou}`}
+                                >
+                                  You
+                                </span>
+                              )}
+                            </div>
+                            <div className={styles.secondaryText}>
+                              {account.email}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.button}
+                            aria-label={`Edit User ${account.fullName}`}
+                            onClick={(event) => {
+                              lastTriggerRef.current = event.currentTarget;
+                              setEditingUser(account);
+                            }}
+                          >
+                            Edit User
+                          </button>
+                        </div>
+
+                        <div className={styles.mobileBadges}>
+                          <span
+                            className={`${styles.badge} ${styles.badgeRole}`}
+                          >
+                            {ROLE_LABELS[account.role]}
+                          </span>
+                          <span
+                            className={`${styles.badge} ${
+                              account.isActive
+                                ? styles.badgeActive
+                                : styles.badgeSuspended
+                            }`}
+                          >
+                            {account.isActive ? "Active" : "Suspended"}
+                          </span>
+                        </div>
+
+                        <div className={styles.secondaryText}>
+                          Student ID: {account.studentId || "—"} · Faculty:{" "}
+                          {account.faculty || "—"}
+                        </div>
+                        <div className={styles.secondaryText}>
+                          Last login:{" "}
+                          {formatAdminTimestamp(account.lastLoginAt)}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className={styles.pagination}>
+                  <span>
+                    Page {usersData.page} of{" "}
+                    {Math.max(usersData.totalPages, 1)} ({usersData.total}{" "}
+                    users)
+                  </span>
+                  <div className={styles.paginationActions}>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={usersData.page <= 1 || usersLoading}
+                      onClick={() =>
+                        updateUrlParams({
+                          page:
+                            usersData.page - 1 <= 1
+                              ? null
+                              : String(usersData.page - 1),
+                        })
+                      }
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={
+                        usersData.page >= usersData.totalPages || usersLoading
+                      }
+                      onClick={() =>
+                        updateUrlParams({
+                          page: String(usersData.page + 1),
+                        })
+                      }
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </>
+            )
+          )}
+        </section>
+      ) : (
+        <section
+          id="panel-audit-log"
+          role="tabpanel"
+          aria-labelledby="tab-audit-log"
+          className={styles.card}
+        >
+          <div className={styles.auditToolbar}>
+            <div className={styles.field}>
+              <label htmlFor="admin-audit-search">
+                Search actor, target, or reason
+              </label>
+              <input
+                id="admin-audit-search"
+                type="search"
+                className={styles.input}
+                placeholder="Search actor, target, or reason..."
+                value={auditSearchInput}
+                onChange={(event) => setAuditSearchInput(event.target.value)}
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="admin-audit-action">Action</label>
+              <select
+                id="admin-audit-action"
+                className={styles.select}
+                value={auditActionParam}
+                onChange={(event) =>
+                  updateUrlParams({
+                    action: event.target.value,
+                    auditPage: null,
+                  })
+                }
+              >
+                <option value="all">All actions</option>
+                <option value="role_changed">
+                  {ACTION_LABELS.role_changed}
+                </option>
+                <option value="account_suspended">
+                  {ACTION_LABELS.account_suspended}
+                </option>
+                <option value="account_reactivated">
+                  {ACTION_LABELS.account_reactivated}
+                </option>
+                <option value="role_and_status_changed">
+                  {ACTION_LABELS.role_and_status_changed}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          {auditError && (
+            <div role="alert" className={`${styles.errorBanner} mt-4`}>
+              <span>{auditError}</span>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => setAuditRefreshTick((tick) => tick + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {auditLoading && !auditData ? (
+            <p role="status" className="py-8 text-center text-sm text-[#505965]">
+              Loading audit log…
+            </p>
+          ) : auditData && auditData.items.length === 0 ? (
+            <div className={styles.emptyState}>
+              <p className="m-0 font-semibold text-[#1f2328]">
+                No audit entries found
+              </p>
+              <p className="m-0 text-sm">
+                Authorization changes recorded by administrators appear here.
+              </p>
+              {(auditSearchParam || auditActionParam !== "all") && (
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => {
+                    setAuditSearchInput("");
+                    updateUrlParams({
+                      auditSearch: null,
+                      action: null,
+                      auditPage: null,
+                    });
+                  }}
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          ) : (
+            auditData && (
+              <>
+                <div className={`${styles.tableWrap} mt-4`}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>When</th>
+                        <th>Actor</th>
+                        <th>Target</th>
+                        <th>Change</th>
+                        <th>Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {auditData.items.map((entry) => {
+                        const roleChanged = entry.previousRole !== entry.newRole;
+                        const statusChanged =
+                          entry.previousIsActive !== entry.newIsActive;
+                        return (
+                          <tr key={entry.id}>
+                            <td className={styles.secondaryText}>
+                              {formatAdminTimestamp(entry.createdAt)}
+                            </td>
+                            <td>
+                              <div className={styles.primaryText}>
+                                {entry.actorNameSnapshot}
+                              </div>
+                              <div className={styles.secondaryText}>
+                                {entry.actorEmailSnapshot}
+                              </div>
+                            </td>
+                            <td>
+                              <div className={styles.primaryText}>
+                                {entry.targetNameSnapshot}
+                              </div>
+                              <div className={styles.secondaryText}>
+                                {entry.targetEmailSnapshot}
+                              </div>
+                            </td>
+                            <td>
+                              <span
+                                className={`${styles.badge} ${
+                                  entry.action === "account_suspended"
+                                    ? styles.badgeSuspended
+                                    : entry.action === "account_reactivated"
+                                      ? styles.badgeActive
+                                      : entry.action === "role_and_status_changed"
+                                        ? styles.badgeWarning
+                                        : styles.badgeRole
+                                }`}
+                              >
+                                {ACTION_LABELS[entry.action]}
+                              </span>
+                              {roleChanged && (
+                                <div className={styles.secondaryText}>
+                                  Role: {ROLE_LABELS[entry.previousRole]} →{" "}
+                                  {ROLE_LABELS[entry.newRole]}
+                                </div>
+                              )}
+                              {statusChanged && (
+                                <div className={styles.secondaryText}>
+                                  Status:{" "}
+                                  {entry.previousIsActive
+                                    ? "Active"
+                                    : "Suspended"}{" "}
+                                  →{" "}
+                                  {entry.newIsActive ? "Active" : "Suspended"}
+                                </div>
+                              )}
+                            </td>
+                            <td className={styles.secondaryText}>
+                              {entry.reason || "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className={`${styles.mobileList} mt-4`}>
+                  {auditData.items.map((entry) => {
+                    const roleChanged = entry.previousRole !== entry.newRole;
+                    const statusChanged =
+                      entry.previousIsActive !== entry.newIsActive;
+                    return (
+                      <article key={entry.id} className={styles.mobileCard}>
+                        <div className={styles.mobileCardTop}>
+                          <span
+                            className={`${styles.badge} ${
+                              entry.action === "account_suspended"
+                                ? styles.badgeSuspended
+                                : entry.action === "account_reactivated"
+                                  ? styles.badgeActive
+                                  : entry.action === "role_and_status_changed"
+                                    ? styles.badgeWarning
+                                    : styles.badgeRole
+                            }`}
+                          >
+                            {ACTION_LABELS[entry.action]}
+                          </span>
+                          <span className={styles.secondaryText}>
+                            {formatAdminTimestamp(entry.createdAt)}
+                          </span>
+                        </div>
+                        <div className={styles.secondaryText}>
+                          <strong className="text-[#1f2328]">Actor:</strong>{" "}
+                          {entry.actorNameSnapshot} ({entry.actorEmailSnapshot})
+                        </div>
+                        <div className={styles.secondaryText}>
+                          <strong className="text-[#1f2328]">Target:</strong>{" "}
+                          {entry.targetNameSnapshot} (
+                          {entry.targetEmailSnapshot})
+                        </div>
+                        {roleChanged && (
+                          <div className={styles.secondaryText}>
+                            Role: {ROLE_LABELS[entry.previousRole]} →{" "}
+                            {ROLE_LABELS[entry.newRole]}
+                          </div>
+                        )}
+                        {statusChanged && (
+                          <div className={styles.secondaryText}>
+                            Status:{" "}
+                            {entry.previousIsActive ? "Active" : "Suspended"} →{" "}
+                            {entry.newIsActive ? "Active" : "Suspended"}
+                          </div>
+                        )}
+                        <div className={styles.secondaryText}>
+                          Reason: {entry.reason || "—"}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className={styles.pagination}>
+                  <span>
+                    Page {auditData.page} of{" "}
+                    {Math.max(auditData.totalPages, 1)} ({auditData.total}{" "}
+                    entries)
+                  </span>
+                  <div className={styles.paginationActions}>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={auditData.page <= 1 || auditLoading}
+                      onClick={() =>
+                        updateUrlParams({
+                          auditPage:
+                            auditData.page - 1 <= 1
+                              ? null
+                              : String(auditData.page - 1),
+                        })
+                      }
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={
+                        auditData.page >= auditData.totalPages || auditLoading
+                      }
+                      onClick={() =>
+                        updateUrlParams({
+                          auditPage: String(auditData.page + 1),
+                        })
+                      }
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </>
+            )
+          )}
+        </section>
+      )}
+
+      {editingUser && (
+        <EditUserDialog
+          key={editingUser.id}
+          user={editingUser}
+          currentUserId={currentUserId}
+          onClose={closeDialog}
+          onSaved={({ message }) => {
+            setStatusMessage(message);
+            closeDialog();
+            setUsersRefreshTick((tick) => tick + 1);
+            setAuditRefreshTick((tick) => tick + 1);
+          }}
+        />
+      )}
+    </main>
+  );
+}

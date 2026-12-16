@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { getDefaultAdminEmail } from "../../lib/rbac";
 import { closeDb } from "../client";
 import {
   cancelEvent,
@@ -19,6 +20,9 @@ import {
   findUserByEmail,
   listEventResources,
   upsertSubscription,
+  upsertTagSubscription,
+  updateClub,
+  updateUser,
   verifyClub,
 } from "../repositories";
 import type { EventResourceType, UserRole } from "../schema";
@@ -35,7 +39,7 @@ async function ensureUser(input: {
   email: string;
   fullName: string;
   role: UserRole;
-  password: string;
+  password?: string;
 }) {
   const existing = await findUserByEmail(input.email);
   if (existing) {
@@ -51,6 +55,7 @@ async function ensureVerifiedClub(
   input: {
     name: string;
     slug: string;
+    category: string;
     description: string;
     contactEmail: string;
     websiteUrl: string;
@@ -68,8 +73,13 @@ async function ensureVerifiedClub(
       verifiedAt: new Date(),
       createdBy: organizerId,
     });
-  } else if (club.status !== "verified") {
-    club = (await verifyClub(club.id, adminId)) ?? club;
+  } else {
+    if (club.status !== "verified") {
+      club = (await verifyClub(club.id, adminId)) ?? club;
+    }
+    if (!club.category && input.category) {
+      club = (await updateClub(club.id, { category: input.category })) ?? club;
+    }
   }
 
   const membership = await findClubMembership(club.id, organizerId);
@@ -128,12 +138,17 @@ interface SeedEventSpec {
 }
 
 async function seed() {
+  // Set DEFAULT_ADMIN_EMAIL to the administrator's verified Auth0 Gmail address.
+  const defaultAdminEmail = getDefaultAdminEmail();
   const admin = await ensureUser({
-    email: "admin@fomous.local",
+    email: defaultAdminEmail ?? "admin@fomous.local",
     fullName: "Fomous Admin",
     role: "platform_admin",
-    password: "Password123!",
+    password: defaultAdminEmail ? undefined : "Password123!",
   });
+  if (admin.role !== "platform_admin") {
+    await updateUser(admin.id, { role: "platform_admin" });
+  }
 
   const organizer = await ensureUser({
     email: "organizer@fomous.local",
@@ -153,6 +168,7 @@ async function seed() {
     {
       name: "Coding Club",
       slug: "coding-club",
+      category: "Technology",
       description:
         "Software engineering workshops, open-source sprints, and hackathons for HCMUS students.",
       contactEmail: "coding@fomous.local",
@@ -162,6 +178,7 @@ async function seed() {
     {
       name: "Career Club",
       slug: "career-club",
+      category: "Career",
       description:
         "Industry seminars, CV clinics, and alumni career panels connecting students with tech employers.",
       contactEmail: "career@fomous.local",
@@ -171,6 +188,7 @@ async function seed() {
     {
       name: "Volunteer Club",
       slug: "volunteer-club",
+      category: "Volunteering",
       description:
         "Campus community service drives, orientation support, and social impact initiatives.",
       contactEmail: "volunteer@fomous.local",
@@ -180,6 +198,7 @@ async function seed() {
     {
       name: "Design Club",
       slug: "design-club",
+      category: "Arts & Design",
       description:
         "UI/UX design jams, accessibility critiques, and creative studio cohorts.",
       contactEmail: "design@fomous.local",
@@ -189,6 +208,7 @@ async function seed() {
     {
       name: "Robotics Club",
       slug: "robotics-club",
+      category: "Technology",
       description:
         "Embedded systems, autonomous rovers, and hardware prototyping open labs.",
       contactEmail: "robotics@fomous.local",
@@ -198,6 +218,7 @@ async function seed() {
     {
       name: "HCMUS Research",
       slug: "hcmus-research",
+      category: "Academic",
       description:
         "Undergraduate research showcases, paper reading circles, and academic colloquia.",
       contactEmail: "research@fomous.local",
@@ -537,6 +558,13 @@ async function seed() {
     await upsertSubscription({ userId: student.id, clubId: codingClub.id });
   }
 
+  for (const tagSlug of ["drl", "workshop"]) {
+    const tag = tagMap.get(tagSlug);
+    if (tag) {
+      await upsertTagSubscription({ userId: student.id, tagId: tag.id });
+    }
+  }
+
   for (const fetchTime of ["05:00", "12:00", "18:00"]) {
     const existingCheckpoint = await findFeedFetchCheckpointByTime(fetchTime);
     if (!existingCheckpoint) {
@@ -545,7 +573,7 @@ async function seed() {
   }
 
   console.log("Seed complete (idempotent).");
-  console.log("Users: admin@fomous.local / organizer@fomous.local / student@fomous.local");
+  console.log("Seeded admin, organizer, and student accounts.");
   console.log("Local password for all seeded users: Password123!");
 }
 

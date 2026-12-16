@@ -59,3 +59,34 @@ export function handleOptions(request: NextRequest) {
     headers: getCorsHeaders(request),
   });
 }
+
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  Pragma: "no-cache",
+} as const;
+
+export function privateJsonOk<T>(body: T, status = 200): NextResponse<T> {
+  return NextResponse.json(body, {
+    status,
+    headers: PRIVATE_NO_STORE_HEADERS,
+  });
+}
+
+export function privateJsonError(
+  status: number,
+  code: string,
+  message: string,
+) {
+  return NextResponse.json(
+    {
+      error: {
+        code,
+        message,
+      },
+    },
+    {
+      status,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    },
+  );
+}

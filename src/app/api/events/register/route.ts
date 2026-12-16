@@ -18,6 +18,7 @@ import {
   updateCalendarEventLink,
 } from "@/database/repositories/calendar-event-links";
 import type { ReminderOption } from "@/types/registration";
+import { jsonError } from "@/server/http";
 
 type RegisterBody = {
   eventId?: string;
@@ -47,7 +48,7 @@ function getEventLocation(event: {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireCurrentDbUser();
+    const user = await requireCurrentDbUser(req);
     const body = (await req.json()) as RegisterBody;
     const eventId = body.eventId;
     const syncCalendar = Boolean(body.syncCalendar);
@@ -157,6 +158,9 @@ export async function POST(req: NextRequest) {
     if (error instanceof Error && error.message === "UNAUTHENTICATED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return jsonError(403, "FORBIDDEN", "Your account cannot register for events.");
+    }
     console.error("Event registration error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
@@ -167,7 +171,7 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await requireCurrentDbUser();
+    const user = await requireCurrentDbUser(req);
     const eventId = req.nextUrl.searchParams.get("eventId");
     if (!eventId) {
       return NextResponse.json({ error: "Missing eventId" }, { status: 400 });
@@ -185,6 +189,9 @@ export async function DELETE(req: NextRequest) {
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHENTICATED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return jsonError(403, "FORBIDDEN", "Your account cannot manage registrations.");
     }
     console.error("Cancel registration error:", error);
     return NextResponse.json(

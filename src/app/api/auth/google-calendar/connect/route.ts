@@ -1,5 +1,7 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
+import { connection } from "next/server";
 import { requireCurrentDbUser } from "@/lib/current-user";
+import { jsonError } from "@/server/http";
 import { getAppUrl } from "@/lib/google-calendar";
 import {
   encodeGoogleOAuthState,
@@ -7,8 +9,9 @@ import {
 } from "@/lib/google-oauth-state";
 
 export async function GET(req: NextRequest) {
+  await connection();
   try {
-    const user = await requireCurrentDbUser();
+    const user = await requireCurrentDbUser(req);
 
     const eventId = req.nextUrl.searchParams.get("eventId");
     const returnTo = sanitizeReturnTo(req.nextUrl.searchParams.get("returnTo"));
@@ -54,6 +57,9 @@ export async function GET(req: NextRequest) {
       `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
     );
   } catch (error) {
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return jsonError(403, "FORBIDDEN", "Your account cannot connect a calendar.");
+    }
     if (error instanceof Error && error.message === "UNAUTHENTICATED") {
       const loginUrl = new URL("/auth/login", req.nextUrl.origin);
       loginUrl.searchParams.set("returnTo", req.nextUrl.pathname + req.nextUrl.search);

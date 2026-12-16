@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import EventDetails from "@/components/events/EventDetails";
-import { auth0 } from "@/lib/auth0";
-import { findUserByEmail } from "@/database/repositories/users";
+import { getPublicViewer } from "@/lib/current-user";
+import { enforceBrowserSession } from "@/server/authorization";
 import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
 import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
+import { findSubscription } from "@/database/repositories/subscriptions";
+import { listFollowedTagIds } from "@/database/repositories/tag-subscriptions";
 import { EventService } from "@/server/event/eventService";
 import EventDetailLoading from "./loading";
 
@@ -40,25 +42,30 @@ async function EventDetailLoader({ params }: EventPageProps) {
     notFound();
   }
 
-  const session = await auth0.getSession();
-  const email = session?.user?.email;
-  const isAuthenticated = Boolean(session);
+  const viewer = await getPublicViewer();
+  enforceBrowserSession(viewer);
+  const isAuthenticated = viewer.status === "active";
   let hasGoogleCalendarLinked = false;
   let registeredEventIds: string[] = [];
+  let followedTagIds: string[] = [];
+  let initialIsSubscribedToClub = false;
 
-  if (email) {
+  if (viewer.status === "active") {
     try {
-      const dbUser = await findUserByEmail(email);
-      if (dbUser) {
-        const [connection, activeRegisteredIds] = await Promise.all([
-          findCalendarConnectionByUserAndProvider(dbUser.id, "google"),
-          listActiveRegisteredEventIds(dbUser.id),
-        ]);
-        hasGoogleCalendarLinked = Boolean(connection);
-        registeredEventIds = activeRegisteredIds;
-      }
+      const [connection, registeredIds, tagIds, clubSub] = await Promise.all([
+        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
+        listActiveRegisteredEventIds(viewer.user.id),
+        listFollowedTagIds(viewer.user.id),
+        event.club
+          ? findSubscription(viewer.user.id, event.club.id)
+          : Promise.resolve(null),
+      ]);
+      hasGoogleCalendarLinked = Boolean(connection);
+      registeredEventIds = registeredIds;
+      followedTagIds = tagIds;
+      initialIsSubscribedToClub = Boolean(clubSub);
     } catch {
-      // DB unavailable: keep defaults.
+      // Public browsing remains available if account data can't be loaded.
     }
   }
 
@@ -67,10 +74,13 @@ async function EventDetailLoader({ params }: EventPageProps) {
   return (
     <EventDetails
       event={event}
+      role={viewer.role}
       isAuthenticated={isAuthenticated}
       hasGoogleCalendarLinked={hasGoogleCalendarLinked}
       initialIsRegistered={initialIsRegistered}
       registeredEventIds={registeredEventIds}
+      initialFollowedTagIds={followedTagIds}
+      initialIsSubscribedToClub={initialIsSubscribedToClub}
     />
   );
 }

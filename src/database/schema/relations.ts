@@ -1,4 +1,5 @@
 ﻿import { relations } from "drizzle-orm";
+import { adminAuditLogs } from "./admin-audit-logs";
 import { calendarConnections } from "./calendar-connections";
 import { calendarEventLinks } from "./calendar-event-links";
 import { clubMemberships } from "./club-memberships";
@@ -11,6 +12,7 @@ import { feedFetchCheckpoints } from "./feed-fetch-checkpoints";
 import { feedFetchRuns } from "./feed-fetch-runs";
 import { tags } from "./tags";
 import { userClubSubscriptions } from "./user-club-subscriptions";
+import { userTagSubscriptions } from "./user-tag-subscriptions";
 import { users } from "./users";
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -23,9 +25,16 @@ export const usersRelations = relations(users, ({ many }) => ({
   createdEvents: many(events, { relationName: "events_created_by" }),
   addedEventResources: many(eventResources),
   clubSubscriptions: many(userClubSubscriptions),
+  tagSubscriptions: many(userTagSubscriptions),
   calendarConnections: many(calendarConnections),
   createdFeedCheckpoints: many(feedFetchCheckpoints),
   createdTags: many(tags),
+  adminAuditLogsAsActor: many(adminAuditLogs, {
+    relationName: "admin_audit_logs_actor",
+  }),
+  adminAuditLogsAsTarget: many(adminAuditLogs, {
+    relationName: "admin_audit_logs_target",
+  }),
 }));
 
 export const clubsRelations = relations(clubs, ({ one, many }) => ({
@@ -70,6 +79,7 @@ export const tagsRelations = relations(tags, ({ one, many }) => ({
     references: [users.id],
   }),
   eventTags: many(eventTags),
+  subscriptions: many(userTagSubscriptions),
 }));
 
 export const eventsRelations = relations(events, ({ one, many }) => ({
@@ -122,6 +132,20 @@ export const userClubSubscriptionsRelations = relations(
     club: one(clubs, {
       fields: [userClubSubscriptions.clubId],
       references: [clubs.id],
+    }),
+  }),
+);
+
+export const userTagSubscriptionsRelations = relations(
+  userTagSubscriptions,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userTagSubscriptions.userId],
+      references: [users.id],
+    }),
+    tag: one(tags, {
+      fields: [userTagSubscriptions.tagId],
+      references: [tags.id],
     }),
   }),
 );
@@ -181,3 +205,16 @@ export const eventRegistrationsRelations = relations(
     }),
   }),
 );
+
+export const adminAuditLogsRelations = relations(adminAuditLogs, ({ one }) => ({
+  actor: one(users, {
+    fields: [adminAuditLogs.actorId],
+    references: [users.id],
+    relationName: "admin_audit_logs_actor",
+  }),
+  targetUser: one(users, {
+    fields: [adminAuditLogs.targetUserId],
+    references: [users.id],
+    relationName: "admin_audit_logs_target",
+  }),
+}));

@@ -1,31 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "./lib/auth0";
+import { loginHref } from "./lib/rbac";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Assets shared by the public discovery, calendar, and account pages.
-  if (pathname === "/bn2-1.jpg" || pathname.startsWith("/fonts/") || pathname.startsWith("/fomous-icons/")) {
+  if (
+    pathname === "/bn2-1.jpg" ||
+    pathname.startsWith("/fonts/") ||
+    pathname.startsWith("/fomous-icons/")
+  ) {
     return NextResponse.next();
   }
 
-  // Public read-only event API endpoints (always return JSON, never HTML redirects).
+  // Public read-only event and club API endpoints (always return JSON, never HTML redirects).
   if (
-    (pathname === "/api/events" || pathname.startsWith("/api/events/")) &&
+    (pathname === "/api/events" ||
+      pathname.startsWith("/api/events/") ||
+      pathname === "/api/clubs" ||
+      pathname.startsWith("/api/clubs/")) &&
     (request.method === "GET" || request.method === "OPTIONS")
   ) {
     return NextResponse.next();
   }
 
-  // The avatar handler reads the session without rolling it on image requests.
+  // The avatar handler reads and validates the session in Node without rolling it on image requests.
   if (pathname === "/api/profile/avatar" && request.method === "GET") {
+    return NextResponse.next();
+  }
+
+  // Guard /auth/profile in Node (src/app/auth/profile/route.ts) against PostgreSQL status and revocation.
+  if (pathname === "/auth/profile") {
     return NextResponse.next();
   }
 
   const authRes = await auth0.middleware(request);
 
   // Authentication routes — let the Auth0 middleware handle it.
-  if (pathname.startsWith("/auth")) {
+  if (pathname === "/auth" || pathname.startsWith("/auth/")) {
     return authRes;
   }
 
@@ -33,7 +46,12 @@ export async function middleware(request: NextRequest) {
   if (
     pathname === "/" ||
     pathname === "/register" ||
+    pathname === "/account-suspended" ||
+    pathname === "/session-expired" ||
     pathname === "/calendar" ||
+    pathname === "/subscriptions" ||
+    pathname === "/clubs" ||
+    pathname.startsWith("/clubs/") ||
     pathname === "/events" ||
     pathname.startsWith("/events/")
   ) {
@@ -55,11 +73,9 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    const { origin } = new URL(request.url);
-    if (pathname === "/profile") {
-      return NextResponse.redirect(new URL("/auth/login?returnTo=%2Fprofile", origin));
-    }
-    return NextResponse.redirect(`${origin}/auth/login`);
+    const { origin, search } = request.nextUrl;
+    const returnTo = pathname.startsWith("//") ? "/events" : pathname + search;
+    return NextResponse.redirect(new URL(loginHref(returnTo), origin));
   }
 
   return authRes;

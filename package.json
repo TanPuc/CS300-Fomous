@@ -10,6 +10,7 @@
     "test:e2e:grid": "cypress run --spec \"tests/cypress/e2e/event-grid/*.cy.ts\"",
     "test:e2e:calendar": "next build --webpack && node tests/cypress/run-calendar.mjs",
     "test:e2e:profile": "next build --webpack && node tests/cypress/run-calendar.mjs --profile",
+    "test:e2e:admin": "next build --webpack && node tests/cypress/run-calendar.mjs --admin",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test",

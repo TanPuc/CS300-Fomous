@@ -1,0 +1,101 @@
+.chip {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 26px;
+  border: 1px solid #d3d7dd;
+  border-radius: 999px;
+  background: #eceef1;
+  color: #343a41;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.neutral.followed {
+  border-color: #3b4cca;
+  background: #e4e8fb;
+  color: #1f2d7a;
+}
+
+.drl {
+  border-color: #b45309;
+  background: #b45309;
+  color: #fff;
+}
+
+.drl.followed {
+  border-color: #7a3a08;
+  background: #9a4507;
+  color: #fff;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px 3px 10px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 0 7px 0 4px;
+  border: 0;
+  border-left: 1px solid rgb(52 58 65 / 16%);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, opacity 150ms ease-out;
+}
+
+.neutral.followed .toggle {
+  border-left-color: rgb(59 76 202 / 24%);
+}
+
+.drl .toggle {
+  border-left-color: rgb(255 255 255 / 28%);
+}
+
+.neutral .toggle:hover:not(:disabled) {
+  background: rgb(0 63 136 / 10%);
+}
+
+.drl .toggle:hover:not(:disabled) {
+  background: rgb(255 255 255 / 16%);
+}
+
+.link:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid #003f88;
+  outline-offset: -2px;
+}
+
+.drl .link:focus-visible,
+.drl .toggle:focus-visible {
+  outline-color: #fff;
+}
+
+.toggle:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .toggle {
+    transition-duration: 0.01ms;
+  }
+}

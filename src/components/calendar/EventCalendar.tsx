@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { fetchCalendar } from "@/lib/api/events";
 import { useEventFilters } from "@/hooks/useEventFilters";
+import { useTagSubscriptions } from "@/hooks/useTagSubscriptions";
 import {
   calendarPeriod,
   dateLabel,
@@ -16,9 +17,11 @@ import {
 } from "@/lib/events/calendar";
 import { toRegistrationEvent } from "@/lib/events/registration";
 import type { RegistrationStep } from "@/types/registration";
+import type { AppRole } from "@/lib/rbac";
 import TopNavbar from "../shared/TopNavbar";
 import SiteFooter from "../shared/SiteFooter";
 import { RegistrationFlowModal } from "../registration/RegistrationFlowModal";
+import { SubscriptionToast } from "../subscriptions/SubscriptionToast";
 import CalendarGrid, { COLORS } from "./CalendarGrid";
 import styles from "./EventCalendar.module.css";
 
@@ -35,20 +38,31 @@ const subscribeNoop = () => () => {};
 const readToday = () => todayKey();
 
 type EventCalendarProps = {
+  role?: AppRole;
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialRegisteredEventIds?: string[];
+  initialFollowedTagIds?: string[];
 };
 
 export default function EventCalendar({
+  role = "guest",
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialRegisteredEventIds = [],
+  initialFollowedTagIds = [],
 }: EventCalendarProps) {
   const initialParams = useSearchParams();
   const [registeredEventIds, setRegisteredEventIds] = useState(
     () => new Set(initialRegisteredEventIds),
   );
+  const {
+    followedTagIds,
+    pendingTagIds,
+    toast,
+    dismissToast,
+    toggleTagFollow,
+  } = useTagSubscriptions(initialFollowedTagIds, isAuthenticated);
   const [cancellingEventId, setCancellingEventId] = useState<string | null>(
     null,
   );
@@ -213,6 +227,7 @@ export default function EventCalendar({
   return (
     <div className={styles.page}>
       <TopNavbar
+        role={role}
         calendar
         searchValue={query}
         onSearchChange={(q) => update({ q }, true)}
@@ -349,6 +364,9 @@ export default function EventCalendar({
           events={visible}
           registeredEventIds={registeredEventIds}
           cancellingEventId={cancellingEventId}
+          followedTagIds={followedTagIds}
+          pendingTagIds={pendingTagIds}
+          onToggleTag={toggleTagFollow}
           onStartRegistration={(event) => setManualModalEvent(event)}
           onUnregister={handleUnregister}
         />
@@ -386,6 +404,7 @@ export default function EventCalendar({
         />
       )}
       <SiteFooter />
+      <SubscriptionToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -24,13 +24,18 @@ it("positions concurrent and overnight events on the week and day timelines", ()
         0.01,
       ),
     );
-    if (view === "week")
+    if (view === "week") {
+      // The Sunday segment is in the previous Monday-first week.
+      cy.get('button[aria-label="Previous week"]').click();
       block("night-lab", "2026-12-06").then(($el) =>
         expect(parseFloat($el[0].style.top)).to.be.closeTo(
           (1410 / 1440) * 100,
           0.01,
         ),
       );
+      cy.get('button[aria-label="Next week"]').click();
+      cy.location("search").should("include", anchor);
+    }
   }
   mode("month");
   cy.get("h1").should("have.text", "December 2026");

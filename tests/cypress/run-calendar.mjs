@@ -6,21 +6,24 @@ import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import cypress from "cypress";
+import { seedAdmin, adminSessions } from "./seed-admin.mjs";
 import { seedCalendar } from "./seed-calendar.mjs";
 import { seedProfile, profileSessions } from "./seed-profile.mjs";
 
 // Each invocation owns a new container and its randomized host port.
 const profileRun = process.argv.includes("--profile");
-const suite = profileRun ? "profile" : "calendar";
+const adminRun = process.argv.includes("--admin");
+const suite = adminRun ? "admin" : profileRun ? "profile" : "calendar";
 const name = `fomous-${suite}-${randomUUID()}`;
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", windowsHide: true }).trim();
-const port = profileRun ? 3229 : 3000;
+const port = adminRun ? 3230 : profileRun ? 3229 : 3000;
 const baseUrl = `http://localhost:${port}`;
 const password = randomUUID();
 const authSecret =
   randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
 const profileSpec = "tests/cypress/e2e/profile/*.cy.ts";
+const adminSpec = "tests/cypress/e2e/admin/*.cy.ts";
 let server;
 let created = false;
 try {
@@ -56,7 +59,11 @@ try {
     await migrate(drizzle(pool), {
       migrationsFolder: "src/database/migrations",
     });
-    await (profileRun ? seedProfile(pool) : seedCalendar(pool));
+    await (adminRun
+      ? seedAdmin(pool)
+      : profileRun
+        ? seedProfile(pool)
+        : seedCalendar(pool));
   } finally {
     await pool.end();
   }
@@ -90,13 +97,15 @@ try {
       throw new Error(`${suite} test server exited.`);
     const ready = await fetch(
       baseUrl +
-        (profileRun
-          ? "/profile"
-          : "/api/events/calendar?date=2026-12-07&view=day"),
+        (adminRun
+          ? "/admin"
+          : profileRun
+            ? "/profile"
+            : "/api/events/calendar?date=2026-12-07&view=day"),
       { redirect: "manual" },
     ).catch(() => null);
     if (
-      profileRun
+      adminRun || profileRun
         ? ready?.status === 307
         : ready?.ok &&
           (await ready.json()).data.some((event) => event.slug === "robot-lab")
@@ -109,16 +118,25 @@ try {
   process.env.AUTH0_SECRET = authSecret;
   const specFlag = process.argv.indexOf("--spec");
   const result = await cypress.run({
-    config: { baseUrl, ...(profileRun && { specPattern: profileSpec }) },
+    config: {
+      baseUrl,
+      ...(adminRun && { specPattern: adminSpec }),
+      ...(profileRun && { specPattern: profileSpec }),
+    },
+    ...(adminRun && {
+      env: { adminSessions: await adminSessions(authSecret) },
+    }),
     ...(profileRun && {
       env: { profileSessions: await profileSessions(authSecret) },
     }),
     spec:
       specFlag >= 0
         ? process.argv[specFlag + 1]
-        : profileRun
-          ? profileSpec
-          : "tests/cypress/e2e/event-calendar/*.cy.ts",
+        : adminRun
+          ? adminSpec
+          : profileRun
+            ? profileSpec
+            : "tests/cypress/e2e/event-calendar/*.cy.ts",
   });
   process.exitCode = result.status === "failed" || result.totalFailed ? 1 : 0;
 } finally {
