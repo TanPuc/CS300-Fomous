@@ -69,6 +69,8 @@ import {
 } from "@/lib/events/validation";
 import { db } from "@/server/db";
 import { EventNotFoundError } from "@/server/error";
+import type { EmailDispatchSummary } from "@/server/notifications/emailService";
+import { NotificationService } from "@/server/notifications/notificationService";
 
 export class EventValidationError extends Error {
   readonly code = "VALIDATION_ERROR";
@@ -149,6 +151,7 @@ function toManagedClubOption(club: Club): ManagedClubOption {
     name: club.name,
     slug: club.slug,
     status: club.status,
+    statusReason: club.statusReason ?? null,
     logoUrl: club.logoUrl,
   };
 }
@@ -384,6 +387,7 @@ export const EventManagementService = {
 
     const memberships = await listClubMemberships({
       userId: actor.id,
+      clubRole: "organizer",
       limit: 100,
     });
     const clubIds = memberships.items.map((m) => m.clubId);
@@ -416,7 +420,7 @@ export const EventManagementService = {
     if (actor.role !== "club_organizer" || !event.clubId) {
       throw new EventPermissionError();
     }
-    const membership = await findClubMembership(event.clubId, actor.id);
+    const membership = await findClubMembership(event.clubId, actor.id, "organizer");
     if (!membership) {
       throw new EventPermissionError(
         "You can only manage events belonging to your assigned clubs.",
@@ -446,10 +450,16 @@ export const EventManagementService = {
     }
 
     if (actor.role !== "platform_admin") {
-      const membership = await findClubMembership(club.id, actor.id);
+      const membership = await findClubMembership(club.id, actor.id, "organizer");
       if (!membership) {
         throw new EventPermissionError(
           "You are not an organizer for the selected club.",
+        );
+      }
+      if (club.status === "suspended") {
+        throw new EventStateError(
+          "CLUB_SUSPENDED",
+          "This club is currently suspended and cannot create, edit, or publish events.",
         );
       }
     }
@@ -616,7 +626,7 @@ export const EventManagementService = {
     }
 
     const { normalized } = validation;
-    await this.assertCanManageClub(
+    const managedClub = await this.assertCanManageClub(
       actor,
       normalized.clubId,
       mode === "publish",
@@ -697,6 +707,21 @@ export const EventManagementService = {
       metadata: { initialStatus: created.publicationStatus },
     });
 
+    if (mode === "publish") {
+      const allTags = await listTags({ limit: 100 });
+      const tagMap = new Map(allTags.items.map((t) => [t.id, t]));
+      const eventTagList = resolvedTagIds
+        .map((id) => tagMap.get(id))
+        .filter((t): t is Tag => Boolean(t));
+      await NotificationService.notifyClubEventPublished({
+        event: created,
+        club: managedClub,
+        tags: eventTagList,
+      }).catch((err) => {
+        console.error("[EventManagementService] Publish notification error:", err);
+      });
+    }
+
     return this.getManagedEventById(actor, created.id);
   },
 
@@ -721,6 +746,14 @@ export const EventManagementService = {
       throw new EventStateError(
         "CANCELLED_EVENT_LOCKED",
         "Cancelled events cannot be edited.",
+      );
+    }
+
+    if (actor.role !== "platform_admin" && existing.clubId) {
+      await this.assertCanManageClub(
+        actor,
+        existing.clubId,
+        existing.publicationStatus === "published",
       );
     }
 
@@ -840,6 +873,12 @@ export const EventManagementService = {
         updated,
         "patch",
       );
+      await NotificationService.notifyClubEventUpdated({
+        event: updated,
+        club: null,
+      }).catch((err) => {
+        console.error("[EventManagementService] Update notification error:", err);
+      });
     }
 
     await createEventAuditLog({
@@ -887,7 +926,7 @@ export const EventManagementService = {
       );
     }
 
-    await this.assertCanManageClub(actor, existing.clubId, true);
+    const updatedClub = await this.assertCanManageClub(actor, existing.clubId, true);
     const existingTagsMap = await listTagsByEventIds([existing.id]);
     const existingTags = existingTagsMap.get(existing.id) ?? [];
 
@@ -953,6 +992,14 @@ export const EventManagementService = {
       action: "published",
     });
 
+    await NotificationService.notifyClubEventPublished({
+      event: updated,
+      club: updatedClub,
+      tags: existingTags,
+    }).catch((err) => {
+      console.error("[EventManagementService] Publish notification error:", err);
+    });
+
     return this.getManagedEventById(actor, updated.id);
   },
 
@@ -960,7 +1007,11 @@ export const EventManagementService = {
     actor: ManagedEventActor,
     eventId: string,
     options: { reason?: string | null; requireReason?: boolean } = {},
-  ): Promise<{ event: OrganizerEventDetailDto; affectedCalendarLinks: number }> {
+  ): Promise<{
+    event: OrganizerEventDetailDto;
+    affectedCalendarLinks: number;
+    emailDelivery: EmailDispatchSummary | null;
+  }> {
     const existing = await findEventById(eventId);
     if (!existing) {
       throw new EventNotFoundError("The requested event could not be found.");
@@ -977,6 +1028,7 @@ export const EventManagementService = {
       return {
         event: await this.getManagedEventById(actor, eventId),
         affectedCalendarLinks: 0,
+        emailDelivery: null,
       };
     }
 
@@ -1002,10 +1054,38 @@ export const EventManagementService = {
       throw new EventNotFoundError("The requested event could not be found.");
     }
 
+    const club = updated.clubId ? await findClubById(updated.clubId) : null;
     const affectedCalendarLinks = await syncBestEffortGoogleCalendarUpdates(
       updated,
       "delete",
     );
+
+    await NotificationService.notifyClubEventCancelled({
+      event: updated,
+      club,
+      reason,
+    }).catch((err) => {
+      console.error("[EventManagementService] Cancel notification error:", err);
+    });
+
+    let emailDelivery: EmailDispatchSummary | null = null;
+    if (actor.role === "platform_admin" && reason) {
+      emailDelivery = await NotificationService.notifyOrganizersOfAdminEventModeration({
+        event: {
+          id: updated.id,
+          title: updated.title,
+          clubId: updated.clubId,
+          createdBy: updated.createdBy,
+        },
+        club,
+        actor: { id: actor.id, fullName: actor.fullName },
+        action: "cancelled",
+        reason,
+      }).catch((err) => {
+        console.error("[EventManagementService] UC16 cancel email error:", err);
+        return null;
+      });
+    }
 
     await createEventAuditLog({
       eventId: updated.id,
@@ -1017,12 +1097,16 @@ export const EventManagementService = {
       eventTitleSnapshot: updated.title,
       action: "cancelled",
       reason,
-      metadata: { affectedCalendarLinks },
+      metadata: {
+        affectedCalendarLinks,
+        ...(emailDelivery ? { emailDelivery } : {}),
+      },
     });
 
     return {
       event: await this.getManagedEventById(actor, updated.id),
       affectedCalendarLinks,
+      emailDelivery,
     };
   },
 
@@ -1034,6 +1118,7 @@ export const EventManagementService = {
     id: string;
     mode: "hard_deleted" | "soft_deleted";
     affectedCalendarLinks: number;
+    emailDelivery: EmailDispatchSummary | null;
   }> {
     const existing = await findEventById(eventId);
     if (!existing) {
@@ -1053,7 +1138,8 @@ export const EventManagementService = {
       });
     }
 
-    const [affectedCalendarLinks, resourcesResult] = await Promise.all([
+    const [club, affectedCalendarLinks, resourcesResult] = await Promise.all([
+      existing.clubId ? findClubById(existing.clubId) : Promise.resolve(null),
       syncBestEffortGoogleCalendarUpdates(existing, "delete"),
       listEventResources({ eventId: existing.id, limit: 1 }),
     ]);
@@ -1064,6 +1150,26 @@ export const EventManagementService = {
       resourcesResult.total === 0;
 
     if (hardDeleteEligible) {
+      let emailDelivery: EmailDispatchSummary | null = null;
+      if (actor.role === "platform_admin" && reason) {
+        emailDelivery =
+          await NotificationService.notifyOrganizersOfAdminEventModeration({
+            event: {
+              id: null,
+              title: existing.title,
+              clubId: existing.clubId,
+              createdBy: existing.createdBy,
+            },
+            club,
+            actor: { id: actor.id, fullName: actor.fullName },
+            action: "removed",
+            reason,
+          }).catch((err) => {
+            console.error("[EventManagementService] UC16 delete email error:", err);
+            return null;
+          });
+      }
+
       await createEventAuditLog({
         eventId: null,
         clubId: existing.clubId,
@@ -1074,13 +1180,18 @@ export const EventManagementService = {
         eventTitleSnapshot: existing.title,
         action: "hard_deleted",
         reason,
-        metadata: { deletedEventId: existing.id, affectedCalendarLinks },
+        metadata: {
+          deletedEventId: existing.id,
+          affectedCalendarLinks,
+          ...(emailDelivery ? { emailDelivery } : {}),
+        },
       });
       await hardDeleteEvent(existing.id);
       return {
         id: existing.id,
         mode: "hard_deleted",
         affectedCalendarLinks,
+        emailDelivery,
       };
     }
 
@@ -1090,6 +1201,36 @@ export const EventManagementService = {
       updatedBy: actor.id,
     });
     await softDeleteEvent(existing.id);
+
+    if (existing.publicationStatus === "published") {
+      await NotificationService.notifyClubEventCancelled({
+        event: existing,
+        club,
+        reason,
+      }).catch((err) => {
+        console.error("[EventManagementService] Soft delete alert error:", err);
+      });
+    }
+
+    let emailDelivery: EmailDispatchSummary | null = null;
+    if (actor.role === "platform_admin" && reason) {
+      emailDelivery =
+        await NotificationService.notifyOrganizersOfAdminEventModeration({
+          event: {
+            id: existing.id,
+            title: existing.title,
+            clubId: existing.clubId,
+            createdBy: existing.createdBy,
+          },
+          club,
+          actor: { id: actor.id, fullName: actor.fullName },
+          action: "removed",
+          reason,
+        }).catch((err) => {
+          console.error("[EventManagementService] UC16 delete email error:", err);
+          return null;
+        });
+    }
 
     await createEventAuditLog({
       eventId: existing.id,
@@ -1104,6 +1245,7 @@ export const EventManagementService = {
       metadata: {
         previousStatus: existing.publicationStatus,
         affectedCalendarLinks,
+        ...(emailDelivery ? { emailDelivery } : {}),
       },
     });
 
@@ -1111,6 +1253,7 @@ export const EventManagementService = {
       id: existing.id,
       mode: "soft_deleted",
       affectedCalendarLinks,
+      emailDelivery,
     };
   },
 

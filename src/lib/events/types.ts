@@ -119,6 +119,7 @@ export interface ManagedClubOption {
   name: string;
   slug: string;
   status: "pending" | "verified" | "suspended";
+  statusReason?: string | null;
   logoUrl: string | null;
 }
 

@@ -16,7 +16,8 @@ export type MediaPurpose =
   | "event_banner"
   | "event_photo"
   | "event_slide"
-  | "event_document";
+  | "event_document"
+  | "club_logo";
 
 export const mediaAssets = pgTable(
   "media_assets",
@@ -44,7 +45,7 @@ export const mediaAssets = pgTable(
     index("media_assets_uploaded_by_idx").on(table.uploadedBy),
     check(
       "media_assets_purpose_valid",
-      sql`${table.purpose} IN ('event_banner', 'event_photo', 'event_slide', 'event_document')`,
+      sql`${table.purpose} IN ('event_banner', 'event_photo', 'event_slide', 'event_document', 'club_logo')`,
     ),
     check("media_assets_size_positive", sql`${table.sizeBytes} > 0`),
   ],

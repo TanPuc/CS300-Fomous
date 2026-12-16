@@ -415,6 +415,15 @@ export default function OrganizerEventManageView({
               </Link>
             )}
 
+            {event.clubId && event.publicationStatus !== "cancelled" && (
+              <Link
+                className={styles.button}
+                href={`/organizer/clubs/${event.clubId}?tab=notifications&eventId=${event.id}`}
+              >
+                Notify Club / Registrants
+              </Link>
+            )}
+
             {event.publicationStatus !== "cancelled" && (
               <button
                 type="button"

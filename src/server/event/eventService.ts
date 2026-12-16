@@ -1,6 +1,7 @@
 import { inArray, isNull, and } from "drizzle-orm";
 import {
   clubs,
+  findClubById,
   findEventById,
   findEventBySlug,
   getEventLifecycleStatus,
@@ -192,6 +193,7 @@ export const EventService = {
         startsAfter,
         startsBefore,
         includeDeleted: false,
+        verifiedClubsOnly: true,
       };
 
       const paginated = await listEvents(query);
@@ -229,6 +231,13 @@ export const EventService = {
         return null;
       }
 
+      if (event.clubId) {
+        const club = await findClubById(event.clubId);
+        if (!club || club.status !== "verified") {
+          return null;
+        }
+      }
+
       const [summary] = await enrichEvents([event]);
       if (!summary) {
         return null;
@@ -251,6 +260,7 @@ export const EventService = {
               limit: 3,
               sortBy: "startAt",
               sortOrder: "asc",
+              verifiedClubsOnly: true,
             })
           : Promise.resolve(null),
       ]);
@@ -264,6 +274,7 @@ export const EventService = {
           limit: 3,
           sortBy: "startAt",
           sortOrder: "asc",
+          verifiedClubsOnly: true,
         });
         relatedRows = relatedByClub.items;
       }
@@ -339,6 +350,7 @@ export const EventService = {
         endAt: params.endAt,
         excludeEventId: params.excludeEventId,
         publicationStatus: "published",
+        verifiedClubsOnly: true,
       });
       return enrichEvents(rows);
     } catch (err) {

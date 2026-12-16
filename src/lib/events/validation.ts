@@ -4,6 +4,7 @@ import type { EventFormat } from "./types";
 
 export const BANNER_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 export const PDF_MAX_BYTES = 10 * 1024 * 1024;
 
 export const IMAGE_ALLOWED_MIME_TYPES = [
@@ -21,7 +22,8 @@ export type MediaUploadPurpose =
   | "event_banner"
   | "event_photo"
   | "event_slide"
-  | "event_document";
+  | "event_document"
+  | "club_logo";
 
 export function isValidHttpsUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -63,18 +65,30 @@ export function validateMediaFileMeta(params: {
     return { valid: false, message: "Selected file is empty." };
   }
 
-  if (purpose === "event_banner" || purpose === "event_photo") {
+  if (
+    purpose === "event_banner" ||
+    purpose === "event_photo" ||
+    purpose === "club_logo"
+  ) {
     if (!(IMAGE_ALLOWED_MIME_TYPES as readonly string[]).includes(mimeType)) {
       return {
         valid: false,
         message: "Unsupported image format. Choose a JPEG, PNG, or WebP file.",
       };
     }
-    const maxBytes = purpose === "event_banner" ? BANNER_MAX_BYTES : PHOTO_MAX_BYTES;
+    const maxBytes =
+      purpose === "club_logo"
+        ? LOGO_MAX_BYTES
+        : purpose === "event_banner"
+          ? BANNER_MAX_BYTES
+          : PHOTO_MAX_BYTES;
     if (sizeBytes > maxBytes) {
       return {
         valid: false,
-        message: "Image file is too large. Maximum allowed size is 5 MiB.",
+        message:
+          purpose === "club_logo"
+            ? "Logo file is too large. Maximum allowed size is 2 MiB."
+            : "Image file is too large. Maximum allowed size is 5 MiB.",
       };
     }
     return { valid: true };

@@ -9,6 +9,7 @@ import {
   PATCH as patchEventRoute,
 } from "@/app/api/organizer/events/[id]/route";
 import { POST as cancelEventRoute } from "@/app/api/organizer/events/[id]/cancel/route";
+import { POST as publishEventRoute } from "@/app/api/organizer/events/[id]/publish/route";
 import { GET as registrantsRoute } from "@/app/api/organizer/events/[id]/registrants/route";
 import {
   DELETE as adminDeleteEventRoute,
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   listManagedEvents: vi.fn(),
   createManagedEvent: vi.fn(),
   updateManagedEvent: vi.fn(),
+  publishManagedEvent: vi.fn(),
   deleteManagedEvent: vi.fn(),
   cancelManagedEvent: vi.fn(),
   listManagedEventRegistrants: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock("@/server/event/eventManagementService", async (importOriginal) => {
       listManagedEvents: mocks.listManagedEvents,
       createManagedEvent: mocks.createManagedEvent,
       updateManagedEvent: mocks.updateManagedEvent,
+      publishManagedEvent: mocks.publishManagedEvent,
       deleteManagedEvent: mocks.deleteManagedEvent,
       cancelManagedEvent: mocks.cancelManagedEvent,
       listManagedEventRegistrants: mocks.listManagedEventRegistrants,
@@ -236,9 +239,34 @@ describe("Organizer & Admin Event API authorization and flows", () => {
     );
     expect(adminDelBad.status).toBe(400);
 
+    const deliverySummary = {
+      recipientCount: 2,
+      sentCount: 0,
+      loggedCount: 2,
+      failedCount: 0,
+    };
+
+    mocks.deleteManagedEvent.mockResolvedValueOnce({
+      id: eventId,
+      mode: "soft_deleted",
+      affectedCalendarLinks: 0,
+      emailDelivery: deliverySummary,
+    });
+    const adminDelOk = await adminDeleteEventRoute(
+      new NextRequest(`http://localhost/api/admin/events/${eventId}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: "Violates campus rules" }),
+      }),
+      { params: Promise.resolve({ id: eventId }) },
+    );
+    expect(adminDelOk.status).toBe(200);
+    const adminDelBody = await adminDelOk.json();
+    expect(adminDelBody.emailDelivery).toEqual(deliverySummary);
+
     mocks.cancelManagedEvent.mockResolvedValueOnce({
       event: { id: eventId, publicationStatus: "cancelled" },
       affectedCalendarLinks: 1,
+      emailDelivery: deliverySummary,
     });
     const adminCancelOk = await adminPatchEventRoute(
       new NextRequest(`http://localhost/api/admin/events/${eventId}`, {
@@ -248,5 +276,80 @@ describe("Organizer & Admin Event API authorization and flows", () => {
       { params: Promise.resolve({ id: eventId }) },
     );
     expect(adminCancelOk.status).toBe(200);
+    const adminCancelBody = await adminCancelOk.json();
+    expect(adminCancelBody.emailDelivery).toEqual(deliverySummary);
+  });
+
+  it("publishes draft events (UC 3.6.3) and maps invalid UUIDs, validation failures, and state errors", async () => {
+    asOrganizer();
+
+    const invalidIdRes = await publishEventRoute(
+      new NextRequest("http://localhost/api/organizer/events/bad-id/publish", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: "bad-id" }) },
+    );
+    expect(invalidIdRes.status).toBe(400);
+
+    const { EventValidationError, EventStateError, ConcurrentEditError } =
+      await import("@/server/event/eventManagementService");
+    mocks.publishManagedEvent.mockRejectedValueOnce(
+      new EventValidationError("Missing required fields", {
+        description: "Add description before publishing.",
+      }),
+    );
+    const missingFieldsRes = await publishEventRoute(
+      new NextRequest(`http://localhost/api/organizer/events/${eventId}/publish`, {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: eventId }) },
+    );
+    expect(missingFieldsRes.status).toBe(400);
+
+    mocks.publishManagedEvent.mockRejectedValueOnce(
+      new EventStateError("CLUB_NOT_VERIFIED", "Only verified clubs can publish."),
+    );
+    const unverifiedRes = await publishEventRoute(
+      new NextRequest(`http://localhost/api/organizer/events/${eventId}/publish`, {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ id: eventId }) },
+    );
+    expect(unverifiedRes.status).toBe(400);
+    expect((await unverifiedRes.json()).error.code).toBe("CLUB_NOT_VERIFIED");
+
+    mocks.publishManagedEvent.mockRejectedValueOnce(
+      new ConcurrentEditError({
+        latestEvent: { id: eventId, title: "Updated Elsewhere" } as never,
+        updatedByName: "Co-organizer",
+        updatedAt: "2026-12-15T10:00:00.000Z",
+      }),
+    );
+    const conflictRes = await publishEventRoute(
+      new NextRequest(`http://localhost/api/organizer/events/${eventId}/publish`, {
+        method: "POST",
+        body: JSON.stringify({ expectedUpdatedAt: "2026-12-15T08:00:00.000Z" }),
+      }),
+      { params: Promise.resolve({ id: eventId }) },
+    );
+    expect(conflictRes.status).toBe(409);
+
+    mocks.publishManagedEvent.mockResolvedValueOnce({
+      id: eventId,
+      publicationStatus: "published",
+    });
+    const okRes = await publishEventRoute(
+      new NextRequest(`http://localhost/api/organizer/events/${eventId}/publish`, {
+        method: "POST",
+        body: JSON.stringify({ expectedUpdatedAt: "2026-12-15T08:00:00.000Z" }),
+      }),
+      { params: Promise.resolve({ id: eventId }) },
+    );
+    expect(okRes.status).toBe(200);
+    expect(mocks.publishManagedEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      eventId,
+      "2026-12-15T08:00:00.000Z",
+    );
   });
 });

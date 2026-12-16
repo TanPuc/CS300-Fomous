@@ -35,7 +35,11 @@ export async function PATCH(
       { reason: body.reason, requireReason: true },
     );
     return privateJsonOk(
-      { data: result.event, affectedCalendarLinks: result.affectedCalendarLinks },
+      {
+        data: result.event,
+        affectedCalendarLinks: result.affectedCalendarLinks,
+        emailDelivery: result.emailDelivery,
+      },
       200,
     );
   } catch (error) {
@@ -72,7 +76,10 @@ export async function DELETE(
       id,
       { reason: body.reason, requireReason: true },
     );
-    return privateJsonOk({ data: result }, 200);
+    return privateJsonOk(
+      { data: result, emailDelivery: result.emailDelivery },
+      200,
+    );
   } catch (error) {
     return mapEventManagementError(error, "DELETE /api/admin/events/[id]");
   }

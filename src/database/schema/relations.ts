@@ -2,8 +2,11 @@
 import { adminAuditLogs } from "./admin-audit-logs";
 import { calendarConnections } from "./calendar-connections";
 import { calendarEventLinks } from "./calendar-event-links";
+import { clubAnnouncements } from "./club-announcements";
+import { clubAuditLogs } from "./club-audit-logs";
 import { clubMemberships } from "./club-memberships";
 import { clubs } from "./clubs";
+import { emailDeliveries } from "./email-deliveries";
 import { eventAuditLogs } from "./event-audit-logs";
 import { eventRegistrations } from "./event-registrations";
 import { eventResources } from "./event-resources";
@@ -12,6 +15,7 @@ import { events } from "./events";
 import { feedFetchCheckpoints } from "./feed-fetch-checkpoints";
 import { feedFetchRuns } from "./feed-fetch-runs";
 import { mediaAssets } from "./media-assets";
+import { notifications } from "./notifications";
 import { tags } from "./tags";
 import { userClubSubscriptions } from "./user-club-subscriptions";
 import { userTagSubscriptions } from "./user-tag-subscriptions";
@@ -243,6 +247,66 @@ export const eventAuditLogsRelations = relations(eventAuditLogs, ({ one }) => ({
   }),
   actor: one(users, {
     fields: [eventAuditLogs.actorId],
+    references: [users.id],
+  }),
+}));
+
+export const clubAuditLogsRelations = relations(clubAuditLogs, ({ one }) => ({
+  club: one(clubs, {
+    fields: [clubAuditLogs.clubId],
+    references: [clubs.id],
+  }),
+  actor: one(users, {
+    fields: [clubAuditLogs.actorId],
+    references: [users.id],
+  }),
+  targetUser: one(users, {
+    fields: [clubAuditLogs.targetUserId],
+    references: [users.id],
+  }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+  club: one(clubs, {
+    fields: [notifications.clubId],
+    references: [clubs.id],
+  }),
+  event: one(events, {
+    fields: [notifications.eventId],
+    references: [events.id],
+  }),
+}));
+
+export const emailDeliveriesRelations = relations(emailDeliveries, ({ one }) => ({
+  recipientUser: one(users, {
+    fields: [emailDeliveries.recipientUserId],
+    references: [users.id],
+  }),
+  club: one(clubs, {
+    fields: [emailDeliveries.clubId],
+    references: [clubs.id],
+  }),
+  event: one(events, {
+    fields: [emailDeliveries.eventId],
+    references: [events.id],
+  }),
+}));
+
+export const clubAnnouncementsRelations = relations(clubAnnouncements, ({ one }) => ({
+  club: one(clubs, {
+    fields: [clubAnnouncements.clubId],
+    references: [clubs.id],
+  }),
+  event: one(events, {
+    fields: [clubAnnouncements.eventId],
+    references: [events.id],
+  }),
+  sender: one(users, {
+    fields: [clubAnnouncements.senderId],
     references: [users.id],
   }),
 }));

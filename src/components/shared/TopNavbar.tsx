@@ -8,6 +8,7 @@ import { PROFILE_AVATAR_UPDATED } from "@/lib/profile";
 import { getNavigation, ROLE_LABELS, type AppRole } from "@/lib/rbac";
 import styles from "./TopNavbar.module.css";
 import FomousWordmark from "./FomousWordmark";
+import NotificationBell from "./NotificationBell";
 
 type TopNavbarProps = {
   calendar?: boolean;
@@ -102,17 +103,7 @@ export default function TopNavbar({
               }}
             />
           </form>
-          {showProfile && (
-            <button
-              className={styles.notification}
-              type="button"
-              aria-label="Notifications are not available yet"
-              disabled
-            >
-              <span className={styles.notificationIcon} aria-hidden="true" />
-              <span className={styles.notificationDot} aria-hidden="true" />
-            </button>
-          )}
+          {showProfile && <NotificationBell />}
           {showProfile ? (
             <>
               <span className={styles.roleBadge}>{ROLE_LABELS[role]}</span>

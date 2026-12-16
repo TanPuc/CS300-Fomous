@@ -61,6 +61,7 @@ export interface EventListFilters {
   startsAfter?: Date;
   startsBefore?: Date;
   includeDeleted?: boolean;
+  verifiedClubsOnly?: boolean;
 }
 
 export type EventSortKey = "startAt" | "endAt" | "createdAt" | "updatedAt" | "title";
@@ -265,6 +266,25 @@ export async function listEvents(
   if (input.startsBefore) {
     conditions.push(lte(events.startAt, input.startsBefore));
   }
+  if (input.verifiedClubsOnly) {
+    conditions.push(
+      or(
+        isNull(events.clubId),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(clubs)
+            .where(
+              and(
+                eq(clubs.id, events.clubId),
+                eq(clubs.status, "verified"),
+                isNull(clubs.deletedAt),
+              ),
+            ),
+        ),
+      ) as SQL,
+    );
+  }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
   const sortColumn =
@@ -290,6 +310,7 @@ export interface OverlappingEventsInput {
   endAt: Date;
   excludeEventId?: string;
   publicationStatus?: Event["publicationStatus"];
+  verifiedClubsOnly?: boolean;
 }
 
 function overlappingEventConditions(input: OverlappingEventsInput) {
@@ -304,6 +325,25 @@ function overlappingEventConditions(input: OverlappingEventsInput) {
   }
   if (input.publicationStatus) {
     conditions.push(eq(events.publicationStatus, input.publicationStatus));
+  }
+  if (input.verifiedClubsOnly) {
+    conditions.push(
+      or(
+        isNull(events.clubId),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(clubs)
+            .where(
+              and(
+                eq(clubs.id, events.clubId),
+                eq(clubs.status, "verified"),
+                isNull(clubs.deletedAt),
+              ),
+            ),
+        ),
+      ) as SQL,
+    );
   }
   return and(...conditions);
 }
@@ -321,11 +361,26 @@ export async function listCalendarEvents(startAt: Date, endAt: Date) {
   const conflict = db.select({ one: sql`1` }).from(other).where(and(
     ne(other.id, events.id), eq(other.publicationStatus, "published"), isNull(other.deletedAt),
     lt(other.startAt, events.endAt), gt(other.endAt, events.startAt),
+    or(
+      isNull(other.clubId),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(clubs)
+          .where(
+            and(
+              eq(clubs.id, other.clubId),
+              eq(clubs.status, "verified"),
+              isNull(clubs.deletedAt),
+            ),
+          ),
+      ),
+    ) as SQL,
   ));
   // Qualify both sides of the correlated subquery, including the outer
   // table's columns when Drizzle builds the inner SELECT.
   return db.select({ event: events, overlaps: exists(conflict).mapWith(Boolean) })
-    .from(events).where(overlappingEventConditions({ startAt, endAt, publicationStatus: "published" }))
+    .from(events).where(overlappingEventConditions({ startAt, endAt, publicationStatus: "published", verifiedClubsOnly: true }))
     .orderBy(asc(events.startAt), asc(events.id));
 }
 

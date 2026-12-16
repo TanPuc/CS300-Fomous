@@ -175,11 +175,15 @@ export default function EventFormWorkspace({
       return buildFormValuesFromEvent(initialEvent, drlTag?.id);
     }
     const { startLocal, endLocal } = defaultStartEndLocal();
+    const preferredClub =
+      clubs.find((c) => c.status === "verified") ??
+      clubs.find((c) => c.status !== "suspended") ??
+      clubs[0];
     return {
       title: "",
       description: "",
       bannerUrl: "",
-      clubId: clubs.length === 1 ? clubs[0].id : clubs[0]?.id ?? "",
+      clubId: preferredClub?.id ?? "",
       format: "Offline",
       startLocal,
       endLocal,
@@ -863,9 +867,15 @@ export default function EventFormWorkspace({
                       </option>
                     ))}
                   </select>
-                  {selectedClub && selectedClub.status !== "verified" && (
+                  {selectedClub && selectedClub.status === "suspended" && !isAdmin && (
+                    <p className={styles.fieldError}>
+                      This club is currently suspended and cannot create or edit
+                      events until reactivated by an administrator.
+                    </p>
+                  )}
+                  {selectedClub && selectedClub.status === "pending" && (
                     <p className={styles.hint}>
-                      This club is currently {selectedClub.status}. You can save
+                      This club is currently pending approval. You can save
                       drafts, but only verified clubs can publish events.
                     </p>
                   )}

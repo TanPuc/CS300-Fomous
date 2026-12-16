@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 import { db } from "../client";
 import {
   eventAuditLogs,
@@ -9,6 +9,7 @@ import {
 } from "../schema";
 import {
   buildPaginated,
+  escapeLike,
   normalizePagination,
   type Paginated,
   type PaginationInput,
@@ -17,8 +18,10 @@ import {
 export interface EventAuditLogListFilters {
   clubIds?: string[];
   eventId?: string;
+  action?: EventAuditAction;
   actions?: EventAuditAction[];
   actorRole?: UserRole;
+  search?: string;
 }
 
 export type EventAuditLogListInput = PaginationInput & EventAuditLogListFilters;
@@ -45,11 +48,26 @@ export async function listEventAuditLogs(
   if (input.eventId) {
     conditions.push(eq(eventAuditLogs.eventId, input.eventId));
   }
+  if (input.action) {
+    conditions.push(eq(eventAuditLogs.action, input.action));
+  }
   if (input.actions && input.actions.length > 0) {
     conditions.push(inArray(eventAuditLogs.action, input.actions));
   }
   if (input.actorRole) {
     conditions.push(eq(eventAuditLogs.actorRole, input.actorRole));
+  }
+  const search = input.search?.trim();
+  if (search) {
+    const pattern = `%${escapeLike(search)}%`;
+    conditions.push(
+      or(
+        ilike(eventAuditLogs.eventTitleSnapshot, pattern),
+        ilike(eventAuditLogs.actorNameSnapshot, pattern),
+        ilike(eventAuditLogs.actorEmailSnapshot, pattern),
+        ilike(eventAuditLogs.reason, pattern),
+      ) as SQL,
+    );
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;

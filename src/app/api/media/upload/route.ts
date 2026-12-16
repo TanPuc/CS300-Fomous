@@ -16,6 +16,7 @@ const VALID_PURPOSES: MediaUploadPurpose[] = [
   "event_photo",
   "event_slide",
   "event_document",
+  "club_logo",
 ];
 
 function sanitizeFilename(name: string): string {
@@ -82,7 +83,11 @@ export async function POST(request: NextRequest) {
   let height: number | null = null;
   let originalFilename = sanitizeFilename(file.name);
 
-  if (purpose === "event_banner" || purpose === "event_photo") {
+  if (
+    purpose === "event_banner" ||
+    purpose === "event_photo" ||
+    purpose === "club_logo"
+  ) {
     try {
       const image = sharp(rawBuffer, { limitInputPixels: 25_000_000 });
       const metadata = await image.metadata();
@@ -97,13 +102,15 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const maxWidth = purpose === "event_banner" ? 1600 : 1920;
-      const maxHeight = purpose === "event_banner" ? 500 : 1920;
+      const maxWidth =
+        purpose === "club_logo" ? 512 : purpose === "event_banner" ? 1600 : 1920;
+      const maxHeight =
+        purpose === "club_logo" ? 512 : purpose === "event_banner" ? 500 : 1920;
 
       const processed = await image
         .autoOrient()
         .resize(maxWidth, maxHeight, {
-          fit: purpose === "event_banner" ? "cover" : "inside",
+          fit: purpose === "event_photo" ? "inside" : "cover",
           withoutEnlargement: true,
         })
         .webp({ quality: 84 })

@@ -21,15 +21,20 @@ import {
   DeleteEventDialog,
   PublishConfirmDialog,
 } from "./EventConfirmDialogs";
+import OrganizerClubsSection from "./OrganizerClubsSection";
+import ProposeClubDialog from "./ProposeClubDialog";
 import styles from "./Organizer.module.css";
 
 type StatusFilter = "all" | "published" | "draft" | "cancelled";
+type OrganizerSection = "events" | "clubs";
 
 export default function OrganizerDashboard() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const activeSection: OrganizerSection =
+    searchParams.get("section") === "clubs" ? "clubs" : "events";
   const statusParam = (searchParams.get("status") ?? "all") as StatusFilter;
   const clubParam = searchParams.get("clubId") ?? "all";
   const lifecycleParam = searchParams.get("lifecycle") ?? "all";
@@ -84,6 +89,10 @@ export default function OrganizerDashboard() {
   );
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [proposeClubOpen, setProposeClubOpen] = useState(false);
+
+  const hasActiveNonSuspendedClub = clubs.some((c) => c.status !== "suspended");
+  const suspendedClubs = clubs.filter((c) => c.status === "suspended");
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -261,15 +270,22 @@ export default function OrganizerDashboard() {
     <main className={styles.main}>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.title}>Organizer Event Hub</h1>
+          <h1 className={styles.title}>Organizer Hub</h1>
           <p className={styles.subtitle}>
-            Create drafts, publish campus announcements, upload recaps, and
-            manage event schedules.
+            Manage club events, student member rosters, club profiles, and
+            event announcements.
           </p>
         </div>
 
         <div className={styles.headerActions}>
-          {clubs.length > 0 && (
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => setProposeClubOpen(true)}
+          >
+            + Propose Club
+          </button>
+          {hasActiveNonSuspendedClub && (
             <Link
               href="/organizer/events/new"
               className={`${styles.button} ${styles.primaryButton}`}
@@ -278,6 +294,27 @@ export default function OrganizerDashboard() {
             </Link>
           )}
         </div>
+      </div>
+
+      <div className={styles.tabs} role="tablist" aria-label="Organizer sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "events"}
+          className={`${styles.tab} ${activeSection === "events" ? styles.tabActive : ""}`}
+          onClick={() => updateParams({ section: null })}
+        >
+          My Events
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === "clubs"}
+          className={`${styles.tab} ${activeSection === "clubs" ? styles.tabActive : ""}`}
+          onClick={() => updateParams({ section: "clubs" })}
+        >
+          My Clubs ({clubs.length})
+        </button>
       </div>
 
       {noticeMessage && (
@@ -293,26 +330,49 @@ export default function OrganizerDashboard() {
         </div>
       )}
 
-      {adminNotices.length > 0 && (
-        <section
-          aria-label="Platform moderation notices"
-          className={styles.warningBanner}
-        >
+      {suspendedClubs.length > 0 && activeSection === "events" && (
+        <div role="alert" className={styles.errorBanner}>
           <div className="grid gap-1">
-            <strong>Platform moderation notice</strong>
-            {adminNotices.slice(0, 3).map((notice) => (
-              <span key={notice.id} className="text-xs">
-                <strong>{notice.eventTitleSnapshot}</strong> was{" "}
-                {notice.action === "cancelled" ? "cancelled" : "removed"} by{" "}
-                {notice.actorNameSnapshot}
-                {notice.reason ? ` — "${notice.reason}"` : "."}
+            <strong>Club suspension notice</strong>
+            {suspendedClubs.map((c) => (
+              <span key={c.id} className="text-xs">
+                <strong>{c.name}</strong> is currently suspended
+                {c.statusReason ? ` — "${c.statusReason}".` : "."} Event
+                creation and publishing for this club are paused until
+                reactivated.
               </span>
             ))}
           </div>
-        </section>
+        </div>
       )}
 
-      <div className={styles.tabs} role="tablist" aria-label="Event status">
+      {activeSection === "clubs" ? (
+        <OrganizerClubsSection
+          onStatusNotice={(msg) => setNoticeMessage(msg)}
+          onClubsUpdated={() => setRefreshTick((t) => t + 1)}
+        />
+      ) : (
+        <>
+          {adminNotices.length > 0 && (
+            <section
+              aria-label="Platform moderation notices"
+              className={styles.warningBanner}
+            >
+              <div className="grid gap-1">
+                <strong>Platform moderation notice</strong>
+                {adminNotices.slice(0, 3).map((notice) => (
+                  <span key={notice.id} className="text-xs">
+                    <strong>{notice.eventTitleSnapshot}</strong> was{" "}
+                    {notice.action === "cancelled" ? "cancelled" : "removed"} by{" "}
+                    {notice.actorNameSnapshot}
+                    {notice.reason ? ` — "${notice.reason}"` : "."}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className={styles.tabs} role="tablist" aria-label="Event status">
         {(
           [
             ["all", "All events"],
@@ -419,9 +479,16 @@ export default function OrganizerDashboard() {
               No club membership assigned yet
             </p>
             <p className="m-0 text-sm">
-              Ask a platform administrator to assign your organizer account to a
-              verified club before creating events.
+              Propose a new club for administrator approval, or ask a platform
+              administrator to assign your account to an existing club.
             </p>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.primaryButton}`}
+              onClick={() => setProposeClubOpen(true)}
+            >
+              + Propose Club
+            </button>
           </div>
         ) : events.length === 0 ? (
           <div className={styles.emptyState}>
@@ -686,6 +753,21 @@ export default function OrganizerDashboard() {
         errorMessage={dialogError}
         onClose={() => setDeleteTarget(null)}
         onConfirm={(reason) => void handleDelete(reason)}
+      />
+        </>
+      )}
+
+      <ProposeClubDialog
+        isOpen={proposeClubOpen}
+        onClose={() => setProposeClubOpen(false)}
+        onProposed={(club) => {
+          setProposeClubOpen(false);
+          setNoticeMessage(
+            `Submitted "${club.name}" for administrator verification.`,
+          );
+          setRefreshTick((t) => t + 1);
+          updateParams({ section: "clubs" });
+        }}
       />
     </main>
   );

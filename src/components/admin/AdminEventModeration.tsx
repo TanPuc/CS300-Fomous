@@ -137,8 +137,13 @@ export default function AdminEventModeration({
         return;
       }
       const title = cancelTarget.title;
+      const emailedCount = body?.emailDelivery?.recipientCount ?? 0;
       setCancelTarget(null);
-      onStatusNotice(`Cancelled "${title}" and recorded reason for club organizers.`);
+      onStatusNotice(
+        emailedCount > 0
+          ? `Cancelled "${title}" — notified ${emailedCount} club organizer(s) by email and recorded the reason.`
+          : `Cancelled "${title}" and recorded reason for club organizers.`,
+      );
       setRefreshTick((t) => t + 1);
     } finally {
       setDialogBusy(false);
@@ -161,8 +166,16 @@ export default function AdminEventModeration({
         return;
       }
       const title = deleteTarget.title;
+      const emailedCount =
+        body?.emailDelivery?.recipientCount ??
+        body?.data?.emailDelivery?.recipientCount ??
+        0;
       setDeleteTarget(null);
-      onStatusNotice(`Removed "${title}" and notified the owning club organizers.`);
+      onStatusNotice(
+        emailedCount > 0
+          ? `Removed "${title}" — sent UC16 email notification with reason to ${emailedCount} club organizer(s).`
+          : `Removed "${title}" and notified the owning club organizers.`,
+      );
       setRefreshTick((t) => t + 1);
     } finally {
       setDialogBusy(false);
