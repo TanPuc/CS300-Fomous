@@ -9,7 +9,7 @@
 - Public content is soft-deleted (`clubs.deleted_at`, `events.deleted_at`); reference data is deactivated with `is_active`.
 - Every foreign key is indexed. Partial indexes are used for hot, filtered queries.
 - Columns in §5 without an explicit NOT NULL are nullable.
-- **Publication state and lifecycle state are separate.** `events.publication_status` is stored (`draft`/`published`/`cancelled`); lifecycle (`Upcoming`/`Happening Now`/`Archived`) is derived from `start_at`/`end_at`, so no cron job is needed to keep it correct.
+- **Publication state and lifecycle state are separate.** `events.publication_status` is stored (`draft`/`published`/`cancelled`); lifecycle (`Upcoming`/`Happening Now`/`Archived`) is derived from `start_at`/`end_at`. An event without a schedule is `Upcoming` unless its known `end_at` has passed; no cron job is needed to keep it correct.
 
 ## 2. Entity relationship diagram
 
@@ -301,7 +301,7 @@ Checks: `slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'`; `color ~ '^#[0-9A-Fa-f]{6}$'` whe
 
 ### `events`
 
-Event content, schedule, and publication state. Lifecycle is computed, not stored.
+Event content, optional schedule, and publication state. Lifecycle is computed, not stored.
 
 | Column | Type | Constraints / notes |
 | --- | --- | --- |
@@ -312,8 +312,8 @@ Event content, schedule, and publication state. Lifecycle is computed, not store
 | `banner_url` | `text` | |
 | `club_id` | `uuid` | FK $\rightarrow$ `clubs.id` ON DELETE RESTRICT; NULL only for platform-admin events |
 | `created_by` | `uuid` | NOT NULL, FK $\rightarrow$ `users.id` ON DELETE RESTRICT |
-| `start_at`, `end_at` | `timestamptz` | NOT NULL; `end_at > start_at` |
-| `registration_deadline` | `timestamptz` | NULL or `<= start_at` |
+| `start_at`, `end_at` | `timestamptz` | NULL allowed; when both are present, `end_at > start_at` |
+| `registration_deadline` | `timestamptz` | NULL, or requires `start_at` and `<= start_at` |
 | `location_name`, `location_address` | `text` | physical venue |
 | `meeting_url`, `registration_url` | `text` | online meeting / external registration |
 | `publication_status` | `event_publication_status` | NOT NULL DEFAULT `draft` |
@@ -322,7 +322,7 @@ Event content, schedule, and publication state. Lifecycle is computed, not store
 | `deleted_at` | `timestamptz` | soft delete |
 | `created_at`, `updated_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
-Checks: `end_at > start_at`; `registration_deadline IS NULL OR registration_deadline <= start_at`; `publication_status = 'draft' OR published_at IS NOT NULL`; `publication_status <> 'cancelled' OR cancelled_at IS NOT NULL`; slug format.
+Checks: `start_at IS NULL OR end_at IS NULL OR end_at > start_at`; `registration_deadline IS NULL OR (start_at IS NOT NULL AND registration_deadline <= start_at)`; `publication_status = 'draft' OR published_at IS NOT NULL`; `publication_status <> 'cancelled' OR cancelled_at IS NOT NULL`; slug format.
 
 ### `event_tags`
 
@@ -444,17 +444,17 @@ One polling attempt for a club's feed source, covering fetch and LLM extraction.
 
 ### Event lifecycle integrity
 
-- Required order: `start_at < end_at`; optional `registration_deadline <= start_at`.
+- Schedule order: when both dates are present, `start_at < end_at`; a `registration_deadline` requires `start_at` and must be `<= start_at`.
 - `publication_status` flow: `draft -> published`, `published -> cancelled`. A published or cancelled event cannot return to `draft`. Cancelling sets `cancelled_at`; publishing sets `published_at`.
-- Lifecycle is derived at read time over `[start_at, end_at)`:
-  - `now() < start_at` $\rightarrow$ `upcoming`
-  - `start_at <= now() < end_at` $\rightarrow$ `happening_now`
-  - `now() >= end_at` $\rightarrow$ `archived`
-  No stored lifecycle column means no scheduled status updates and no drift.
-- Publishing requires the host club to exist, not be soft-deleted, and have `status = 'verified'`.
+- Lifecycle is derived at read time from the available schedule:
+  - `end_at IS NOT NULL AND now() >= end_at` $\rightarrow$ `archived`
+  - otherwise, `start_at IS NULL OR now() < start_at` $\rightarrow$ `upcoming`
+  - otherwise $\rightarrow$ `happening_now`
+  An event with no dates is `upcoming`; an event with no `end_at` remains `happening_now` after `start_at` passes. No stored lifecycle column means no scheduled status updates and no drift.
+- Publishing requires the host club to exist, not be soft-deleted, and have `status = 'verified'`. A schedule is not required to publish.
 - An event may be created only by a platform admin, or by a `club_organizer` who is a member of its host club. Non-admin events must have `club_id`.
-- Hard delete is forbidden for published, cancelled, past, or recap-bearing events. These must be soft-deleted by setting `deleted_at`; triggers enforce this.
-- Editing the schedule of an archived event is an application-level restriction; only recap/resource edits are allowed after `end_at`.
+- Hard delete is forbidden for published, cancelled, past, or recap-bearing events. “Past” means `end_at IS NOT NULL AND end_at <= now()`; a draft without dates or with a future/unknown end can be hard-deleted. Protected events must be soft-deleted by setting `deleted_at`; triggers enforce this.
+- Editing the schedule of an archived event is an application-level restriction; only recap/resource edits are allowed once a known `end_at` has passed. Events without `end_at` are not archived.
 
 ### Taxonomy
 
@@ -465,15 +465,15 @@ One polling attempt for a club's feed source, covering fetch and LLM extraction.
 ### Subscriptions and digests
 
 - One subscription per `(user, club)`; re-subscribing is an upsert.
-- `notify_email` on each club subscription is the only delivery preference. A digest includes only published, non-deleted events from subscribed, verified clubs.
+- `notify_email` on each club subscription is the only delivery preference. A digest includes only published, non-deleted, scheduled (`start_at IS NOT NULL`) events from subscribed, verified clubs.
 - User deletion cascades subscriptions; soft-deactivating a user (`is_active = false`) stops delivery without losing history.
 
 ### Google Calendar sync
 
 - At most one connection per `(user, provider)`. A provider account can belong to only one Fomous user.
-- Only published, non-deleted events are eligible for sync.
+- Only published, non-deleted events with both `start_at` and `end_at` are eligible for sync. Unscheduled events are skipped until both dates are set.
 - One link per `(connection, event)`; `provider_event_id` is filled after the first successful push. Expected sync states: `pending -> synced`, with `failed` retried and `removed` after the remote event is deleted.
-- Event edits set the link back to `pending`; event cancellation/soft-delete triggers removal remotely. Hard-deleting a draft cascades its links.
+- Event edits set the link back to `pending`; removing either date keeps it pending and the sync worker skips it until both dates return. Event cancellation/soft-delete triggers removal remotely. Hard-deleting a draft cascades its links.
 - OAuth tokens and `sync_token` are secrets: encrypt at rest, never expose through APIs, and delete/revoke on disconnect.
 
 ### Automated ingestion
@@ -483,7 +483,7 @@ One polling attempt for a club's feed source, covering fetch and LLM extraction.
 - At each active checkpoint, poll every club with a non-null `feed_source`; the scheduler must not create duplicate runs for the same club and checkpoint.
 - Retrieved content is passed directly to FIT LLM; raw items are not stored. Each `feed_fetch_runs` row records the attempt, `status`, `items_fetched`, and `error_message`.
 - The LLM converts retrieved items into structured events (title, schedule, venue/links, tags). When an item describes a new event, the worker inserts it automatically as a `draft` with a generated unique slug.
-- Before inserting, the worker compares the extracted event with existing events for the same club; matching normalized title and `start_at` means the item is not a new event and is skipped.
+- Before inserting, the worker compares the extracted event with existing events for the same club; matching normalized title and `start_at` means the item is not a new event and is skipped. An ingested draft requires a non-null `start_at`; items without one are skipped for manual review.
 - The worker applies only existing active tags that match the extracted labels; ingestion does not create new taxonomy.
 - The ingestion worker runs as a non-login service user with the `platform_admin` role so the event-creator trigger passes; it may insert drafts only and must never publish.
 - LLM-created drafts are attributed to the host club and are visible to that club's organizers and platform admins for review, editing, and publication.
@@ -491,7 +491,7 @@ One polling attempt for a club's feed source, covering fetch and LLM extraction.
 ### Data consistency
 
 - Uniqueness: `users.email`, `clubs.slug` and `events.slug` (non-deleted), `tags.name`, `tags.slug`, `(club_id, user_id)` memberships, `(user_id, club_id)` subscriptions, and `(connection_id, event_id)` calendar links.
-- Ingested events have no stored source-item key; the worker deduplicates against existing club events before insert.
+- Ingested events have no stored source-item key; the worker deduplicates against existing club events before insert and does not auto-insert items without a `start_at`.
 - All foreign keys use explicit `ON DELETE` actions (§7); every FK column has an index.
 - Soft deletes preserve published history; deactivation flags remove reference data from filters without breaking old rows.
 - All timestamps are UTC `timestamptz`; `updated_at` is maintained by the shared trigger.
@@ -516,6 +516,6 @@ Deletion policy summary:
 | --- | --- |
 | User | Set `is_active = false`; hard delete only if unreferenced. |
 | Club | Soft-delete with `deleted_at`; hard delete only when it has no events or ingestion history; set `feed_source = NULL` to disable ingestion. |
-| Event | Soft-delete published/cancelled/past/recap-bearing events; hard delete drafts only. |
+| Event | Soft-delete published/cancelled events, events whose known `end_at` has passed, or recap-bearing events; hard delete only other drafts, including drafts without dates. |
 | Tag | Set `is_active = false`; deletion blocked while applied to events. |
 | Fetch checkpoint | Set `is_active = false`; deleting it does not alter historical runs. |

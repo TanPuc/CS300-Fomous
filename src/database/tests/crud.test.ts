@@ -298,6 +298,163 @@ describe("repository CRUD", () => {
     expect(await hardDeleteEvent(deletable.id)).toMatchObject({ id: deletable.id });
   });
 
+  it("supports nullable event schedules, lifecycle filters, and nulls-last sorting", async () => {
+    const { organizer, club } = await createOrganizerWithClub();
+    const now = new Date();
+    const day = 86_400_000;
+
+    const unscheduled = await createEvent({
+      slug: "unscheduled-event",
+      title: "Unscheduled Event",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: null,
+      endAt: null,
+    });
+    const future = await createEvent({
+      slug: "future-event",
+      title: "Future Event",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: new Date(now.getTime() + 2 * day),
+      endAt: new Date(now.getTime() + 3 * day),
+    });
+    const later = await createEvent({
+      slug: "later-event",
+      title: "Later Event",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: new Date(now.getTime() + 4 * day),
+      endAt: new Date(now.getTime() + 5 * day),
+    });
+    const ongoing = await createEvent({
+      slug: "ongoing-event",
+      title: "Ongoing Event",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: new Date(now.getTime() - 60_000),
+      endAt: null,
+    });
+    const pastWithoutStart = await createEvent({
+      slug: "past-without-start",
+      title: "Past Without Start",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: null,
+      endAt: new Date(now.getTime() - day),
+    });
+
+    expect(await findEventById(unscheduled.id)).toMatchObject({
+      startAt: null,
+      endAt: null,
+    });
+    expect(await findEventBySlug("unscheduled-event")).toMatchObject({
+      id: unscheduled.id,
+      startAt: null,
+      endAt: null,
+    });
+
+    expect(getEventLifecycleStatus(unscheduled)).toBe("upcoming");
+    expect(getEventLifecycleStatus(ongoing)).toBe("happening_now");
+    expect(getEventLifecycleStatus(pastWithoutStart)).toBe("archived");
+
+    expect(
+      (await listEvents({ lifecycle: "upcoming" })).items
+        .map((event) => event.id)
+        .sort(),
+    ).toEqual([unscheduled.id, future.id, later.id].sort());
+    expect(
+      (await listEvents({ lifecycle: "happening_now" })).items.map(
+        (event) => event.id,
+      ),
+    ).toEqual([ongoing.id]);
+    expect(
+      (await listEvents({ lifecycle: "archived" })).items.map(
+        (event) => event.id,
+      ),
+    ).toEqual([pastWithoutStart.id]);
+
+    const tomorrow = new Date(now.getTime() + day);
+    expect(
+      (await listEvents({ startsAfter: tomorrow })).items
+        .map((event) => event.id)
+        .sort(),
+    ).toEqual([future.id, later.id].sort());
+    expect(
+      (await listEvents({ startsBefore: tomorrow })).items.map(
+        (event) => event.id,
+      ),
+    ).toEqual([ongoing.id]);
+
+    const byStartAsc = (await listEvents({ sortBy: "startAt" })).items;
+    expect(byStartAsc.slice(0, 3).map((event) => event.id)).toEqual([
+      ongoing.id,
+      future.id,
+      later.id,
+    ]);
+    expect(byStartAsc.slice(3).every((event) => event.startAt === null)).toBe(
+      true,
+    );
+
+    const byStartDesc = (
+      await listEvents({ sortBy: "startAt", sortOrder: "desc" })
+    ).items;
+    expect(byStartDesc.slice(0, 3).map((event) => event.id)).toEqual([
+      later.id,
+      future.id,
+      ongoing.id,
+    ]);
+    expect(byStartDesc.slice(3).every((event) => event.startAt === null)).toBe(
+      true,
+    );
+
+    const byEndAsc = (await listEvents({ sortBy: "endAt" })).items;
+    expect(byEndAsc.slice(0, 3).map((event) => event.id)).toEqual([
+      pastWithoutStart.id,
+      future.id,
+      later.id,
+    ]);
+    expect(byEndAsc.slice(3).every((event) => event.endAt === null)).toBe(true);
+
+    const byEndDesc = (
+      await listEvents({ sortBy: "endAt", sortOrder: "desc" })
+    ).items;
+    expect(byEndDesc.slice(0, 3).map((event) => event.id)).toEqual([
+      later.id,
+      future.id,
+      pastWithoutStart.id,
+    ]);
+    expect(byEndDesc.slice(3).every((event) => event.endAt === null)).toBe(true);
+
+    const scheduled = await updateEvent(unscheduled.id, {
+      startAt: new Date(now.getTime() + 6 * day),
+      endAt: new Date(now.getTime() + 7 * day),
+    });
+    expect(scheduled?.startAt).not.toBeNull();
+    expect(scheduled?.endAt).not.toBeNull();
+
+    const unscheduledAgain = await updateEvent(unscheduled.id, {
+      startAt: null,
+      endAt: null,
+    });
+    expect(unscheduledAgain).toMatchObject({ startAt: null, endAt: null });
+
+    const published = await publishEvent(unscheduled.id);
+    expect(published?.publicationStatus).toBe("published");
+    expect(published?.publishedAt).not.toBeNull();
+
+    const deletable = await createDraftEvent(club.id, organizer.id, {
+      startAt: null,
+      endAt: null,
+    });
+    expect(await softDeleteEvent(deletable.id)).toMatchObject({
+      id: deletable.id,
+    });
+    expect(await hardDeleteEvent(deletable.id)).toMatchObject({
+      id: deletable.id,
+    });
+  });
+
   it("supports membership, event-tag, and event-resource CRUD", async () => {
     const { admin, organizer, club } = await createOrganizerWithClub();
     const secondOrganizer = await createOrganizer({

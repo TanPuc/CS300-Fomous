@@ -26,8 +26,8 @@ export const events = pgTable(
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
-    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
-    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    startAt: timestamp("start_at", { withTimezone: true }),
+    endAt: timestamp("end_at", { withTimezone: true }),
     registrationDeadline: timestamp("registration_deadline", {
       withTimezone: true,
     }),
@@ -68,10 +68,13 @@ export const events = pgTable(
       "events_slug_format",
       sql`${table.slug} ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'`,
     ),
-    check("events_end_after_start", sql`${table.endAt} > ${table.startAt}`),
+    check(
+      "events_end_after_start",
+      sql`${table.startAt} IS NULL OR ${table.endAt} IS NULL OR ${table.endAt} > ${table.startAt}`,
+    ),
     check(
       "events_registration_deadline_before_start",
-      sql`${table.registrationDeadline} IS NULL OR ${table.registrationDeadline} <= ${table.startAt}`,
+      sql`${table.registrationDeadline} IS NULL OR (${table.startAt} IS NOT NULL AND ${table.registrationDeadline} <= ${table.startAt})`,
     ),
     check(
       "events_published_requires_timestamp",
