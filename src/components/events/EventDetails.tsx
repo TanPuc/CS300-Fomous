@@ -443,7 +443,7 @@ export default function EventDetails({
                 </a>
               )}
 
-              {!isCancelled && (
+              {!isCancelled && calendarUrl && (
                 <a
                   className={styles.calendarButton}
                   href={calendarUrl}

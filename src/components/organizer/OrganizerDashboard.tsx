@@ -713,8 +713,8 @@ export default function OrganizerDashboard() {
         isSubmitting={dialogBusy}
         title={publishTarget?.title ?? ""}
         clubName={publishTarget?.club?.name ?? "HCMUS Club"}
-        startIso={publishTarget?.startAt ?? new Date().toISOString()}
-        endIso={publishTarget?.endAt ?? new Date().toISOString()}
+        startIso={publishTarget?.startAt ?? null}
+        endIso={publishTarget?.endAt ?? null}
         locationSummary={
           publishTarget?.locationName ||
           (publishTarget?.meetingUrl ? "Online · Meeting link" : "Location TBA")

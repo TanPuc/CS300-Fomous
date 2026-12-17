@@ -206,7 +206,11 @@ async function syncBestEffortGoogleCalendarUpdates(
   event: Event,
   action: "patch" | "delete",
 ): Promise<number> {
+  const startIso = event.startAt?.toISOString();
+  const endIso = event.endAt?.toISOString();
   const targetStatus = action === "patch" ? "pending" : "removed";
+  if (action === "patch" && (!startIso || !endIso)) return 0;
+
   const targets = await markCalendarLinksForEvent(event.id, targetStatus);
   if (targets.length === 0) return 0;
 
@@ -239,6 +243,7 @@ async function syncBestEffortGoogleCalendarUpdates(
         });
 
         if (action === "patch") {
+          if (!startIso || !endIso) return;
           await patchGoogleCalendarEvent({
             accessToken,
             providerCalendarId: target.providerCalendarId,
@@ -246,8 +251,8 @@ async function syncBestEffortGoogleCalendarUpdates(
             title: event.title,
             location: locationSummary,
             description: event.description,
-            startIso: event.startAt.toISOString(),
-            endIso: event.endAt.toISOString(),
+            startIso,
+            endIso,
           });
           await updateCalendarEventLink(target.linkId, {
             syncStatus: "synced",
@@ -319,8 +324,8 @@ async function enrichOrganizerEvents(rows: Event[]): Promise<OrganizerEventDto[]
       description: row.description,
       bannerUrl: row.bannerUrl,
       clubId: row.clubId,
-      startAt: row.startAt.toISOString(),
-      endAt: row.endAt.toISOString(),
+      startAt: row.startAt?.toISOString() ?? null,
+      endAt: row.endAt?.toISOString() ?? null,
       registrationDeadline: row.registrationDeadline
         ? row.registrationDeadline.toISOString()
         : null,
@@ -343,7 +348,7 @@ async function enrichOrganizerEvents(rows: Event[]): Promise<OrganizerEventDto[]
       syncedCalendarCount: syncCounts.get(row.id) ?? 0,
       canHardDelete:
         row.publicationStatus === "draft" &&
-        row.endAt.getTime() > now.getTime() &&
+        lifecycle !== "archived" &&
         resCount === 0,
       isArchived: lifecycle === "archived",
       createdAt: row.createdAt.toISOString(),
@@ -773,13 +778,13 @@ export const EventManagementService = {
     const { normalized } = validation;
     const isArchivedPublished =
       existing.publicationStatus === "published" &&
-      existing.endAt.getTime() <= Date.now();
+      getEventLifecycleStatus(existing) === "archived";
 
     if (isArchivedPublished && actor.role !== "platform_admin") {
       const startChanged =
-        normalized.startAt.getTime() !== existing.startAt.getTime();
+        normalized.startAt.getTime() !== existing.startAt?.getTime();
       const endChanged =
-        normalized.endAt.getTime() !== existing.endAt.getTime();
+        normalized.endAt.getTime() !== existing.endAt?.getTime();
       const deadlineChanged =
         (normalized.registrationDeadline?.getTime() ?? null) !==
         (existing.registrationDeadline?.getTime() ?? null);
@@ -861,8 +866,8 @@ export const EventManagementService = {
 
     const scheduleOrVenueChanged =
       existing.publicationStatus === "published" &&
-      (existing.startAt.getTime() !== updated.startAt.getTime() ||
-        existing.endAt.getTime() !== updated.endAt.getTime() ||
+      (existing.startAt?.getTime() !== updated.startAt?.getTime() ||
+        existing.endAt?.getTime() !== updated.endAt?.getTime() ||
         (existing.locationName ?? null) !== (updated.locationName ?? null) ||
         (existing.locationAddress ?? null) !== (updated.locationAddress ?? null) ||
         (existing.meetingUrl ?? null) !== (updated.meetingUrl ?? null));
@@ -937,8 +942,8 @@ export const EventManagementService = {
         bannerUrl: existing.bannerUrl,
         clubId: existing.clubId,
         format: deriveEventFormat(existing),
-        startAt: existing.startAt.toISOString(),
-        endAt: existing.endAt.toISOString(),
+        startAt: existing.startAt?.toISOString(),
+        endAt: existing.endAt?.toISOString(),
         registrationDeadline: existing.registrationDeadline?.toISOString() ?? null,
         locationName: existing.locationName,
         locationAddress: existing.locationAddress,
@@ -1146,7 +1151,7 @@ export const EventManagementService = {
 
     const hardDeleteEligible =
       existing.publicationStatus === "draft" &&
-      existing.endAt.getTime() > Date.now() &&
+      getEventLifecycleStatus(existing) !== "archived" &&
       resourcesResult.total === 0;
 
     if (hardDeleteEligible) {

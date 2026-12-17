@@ -24,8 +24,8 @@ component. The Next.js server alias is re-exported from `src/server/db.ts`.
 | `repositories/types.ts` | Shared pagination metadata, sort types, and `escapeLike`. All queries use bound parameters. |
 | `repositories/index.ts` | Repository barrel. |
 | `auth/password.ts` | bcrypt hashing (cost 12) and verification helpers. |
-| `migrations/0000_unique_psylocke.sql` | Initial schema, constraints, indexes, extensions, and triggers. |
-| `migrations/meta/_journal.json`, `migrations/meta/0000_snapshot.json` | Drizzle Kit journal and schema snapshot. Do not edit by hand. |
+| `migrations/0000_unique_psylocke.sql`, `migrations/0001_long_dragon_man.sql` | Versioned schema changes, constraints, indexes, extensions, and triggers. |
+| `migrations/meta/_journal.json`, `migrations/meta/0000_snapshot.json`, `migrations/meta/0001_snapshot.json` | Drizzle Kit journal and schema snapshots. Do not edit by hand. |
 | `seed/seed.ts` | Idempotent sample data (skips if users already exist). |
 | `tests/global-setup.ts` | Drops/recreates `public` and `drizzle`, then applies all migrations once. |
 | `tests/setup.ts` | Truncates all tables before every test and closes the pool after each file. |
@@ -100,7 +100,9 @@ migration contains the hand-written statements for extensions,
 `set_updated_at`, membership role checks, event creator/publication checks,
 hard-delete protection, and tag-slug immutability.
 When a new migration needs triggers, add them to the generated SQL before applying
-it. Never modify migration metadata by hand.
+it. For example, `0001_long_dragon_man.sql` redefines
+`prevent_event_hard_delete()` so a null `end_at` is handled explicitly after the
+schedule columns became nullable. Never modify migration metadata by hand.
 
 ## Testing the database
 
@@ -119,8 +121,9 @@ pnpm exec vitest run --config src/database/vitest.config.mts -t "supports event 
 ```
 
 The suite covers migrations/schema integrity, FK and unique violations, all
-repositories' CRUD paths, soft deletes, pagination/filtering, SQL-injection
-payloads, password hashing, and OAuth-token redaction.
+repositories' CRUD paths, nullable event schedules, soft deletes,
+pagination/filtering/sorting, SQL-injection payloads, password hashing, and
+OAuth-token redaction.
 
 > **Warning:** global test setup drops and recreates the `public` and `drizzle`
 > schemas, then reapplies every migration. Point `DATABASE_URL` only at a local
@@ -164,8 +167,10 @@ which assumes migrations have run). `pnpm db:seed` does not migrate.
   use `revoked_at`; their list/find functions expose matching filters.
 - **Lifecycle:** `events.publication_status` is stored, but `upcoming` /
   `happening_now` / `archived` is derived from `start_at`/`end_at` at read time.
-  Use `getEventLifecycleStatus()` or the `lifecycle` list filter. No status cron is
-  needed.
+  A null `end_at` stays `upcoming` before `start_at` and `happening_now` after it;
+  a null `start_at` is `upcoming` unless a known `end_at` has passed. Use
+  `getEventLifecycleStatus()` or the matching `lifecycle` list filter. No status
+  cron is needed. Event sorts use `NULLS LAST` in both directions.
 - **Passwords:** stored in `users.password_hash` as bcrypt hashes (SSO-only users
   may have `NULL`). `createUser`/`updateUser` accept plaintext `password` and hash
   it internally. Standard user reads and lists never select `password_hash`; use

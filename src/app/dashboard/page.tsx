@@ -30,11 +30,10 @@ function formatTimeRange(start: Date, end: Date) {
   return `${fmt.format(start)}-${fmt.format(end)}`;
 }
 
-function statusBadge(start: Date, end: Date) {
-  const now = Date.now();
-  if (now < start.getTime()) return "Upcoming";
-  if (now <= end.getTime()) return "Happening";
-  return "Past";
+function statusBadge(start: Date | null, end: Date | null, now: number) {
+  if (end && end.getTime() < now) return "Past";
+  if (!start || now < start.getTime()) return "Upcoming";
+  return "Happening";
 }
 
 export default async function DashboardPage() {
@@ -86,20 +85,21 @@ export default async function DashboardPage() {
     const now = Date.now();
 
     const seen = new Set<string>();
-    const mapped: { endAt: Date; item: MyEventItem }[] = [];
+    const mapped: { isPast: boolean; item: MyEventItem }[] = [];
     for (const r of rows) {
       if (seen.has(r.eventId)) continue;
       seen.add(r.eventId);
+      const status = statusBadge(r.startAt, r.endAt, now);
       mapped.push({
-        endAt: r.endAt,
+        isPast: status === "Past",
         item: {
           id: r.eventId,
           slug: r.slug,
           title: r.title,
-          dateDisplay: formatDateLabel(r.startAt),
-          timeDisplay: formatTimeRange(r.startAt, r.endAt),
+          dateDisplay: r.startAt ? formatDateLabel(r.startAt) : "Date TBA",
+          timeDisplay: r.startAt && r.endAt ? formatTimeRange(r.startAt, r.endAt) : "Time TBA",
           location: r.locationName ?? r.locationAddress ?? r.meetingUrl ?? "TBA",
-          statusBadge: statusBadge(r.startAt, r.endAt),
+          statusBadge: status,
           categoryTag: "Event",
           isDrl: false,
           organizerName: r.clubName ?? "Organizer",
@@ -114,8 +114,8 @@ export default async function DashboardPage() {
       });
     }
 
-    registered = mapped.filter((m) => m.endAt.getTime() >= now).map((m) => m.item);
-    past = mapped.filter((m) => m.endAt.getTime() < now).map((m) => m.item);
+    registered = mapped.filter((m) => !m.isPast).map((m) => m.item);
+    past = mapped.filter((m) => m.isPast).map((m) => m.item);
   }
 
   const drlSummary: DrlSummary = {
