@@ -1,7 +1,10 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { closeDb, getDb } from "./client";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 const migrationsFolder = fileURLToPath(new URL("./migrations", import.meta.url));
 

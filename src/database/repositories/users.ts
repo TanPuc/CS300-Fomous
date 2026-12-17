@@ -7,7 +7,9 @@ import {
   ilike,
   isNotNull,
   isNull,
+  lt,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { db } from "../client";
@@ -40,13 +42,162 @@ const safeUserColumns = {
   updatedAt: users.updatedAt,
 } as const;
 
-export type CreateUserInput = Omit<NewUser, "passwordHash"> & {
+export type CreateUserInput = Omit<
+  NewUser,
+  "passwordHash" | "auth0Subject" | "studentId" | "faculty" | "profileAvatar"
+> & {
   /**
    * Plaintext password hashed inside this repository. Omit for SSO-only
    * accounts, or pass null explicitly.
    */
   password?: string | null;
 };
+
+const profileColumns = {
+  id: users.id,
+  email: users.email,
+  fullName: users.fullName,
+  studentId: users.studentId,
+  faculty: users.faculty,
+  role: users.role,
+  active: users.isActive,
+  lastLoginAt: users.lastLoginAt,
+  hasAvatar: sql<boolean>`${users.profileAvatar} is not null`,
+  latestStatusChangeAt: sql<Date | string | null>`(
+    select max("admin_audit_logs"."created_at")
+    from "admin_audit_logs"
+    where "admin_audit_logs"."target_user_id" = "users"."id"
+      and "admin_audit_logs"."previous_is_active" is distinct from "admin_audit_logs"."new_is_active"
+  )`,
+  hasRoleAuditHistory: sql<boolean>`exists (
+    select 1
+    from "admin_audit_logs"
+    where "admin_audit_logs"."target_user_id" = "users"."id"
+      and "admin_audit_logs"."previous_role" is distinct from "admin_audit_logs"."new_role"
+  )`,
+} as const;
+
+export type ProfileChanges = {
+  fullName: string;
+  studentId: string | null;
+  faculty?: string | null;
+  profileAvatar?: Buffer;
+};
+
+export async function findAuthProfileBySubject(subject: string) {
+  const [profile] = await db
+    .select(profileColumns)
+    .from(users)
+    .where(eq(users.auth0Subject, subject));
+  return profile ?? null;
+}
+
+export async function findProfileBySubject(subject: string) {
+  return findAuthProfileBySubject(subject);
+}
+
+export async function bindAuth0Profile(input: {
+  subject: string;
+  email: string;
+  fullName: string;
+  defaultAdmin: boolean;
+}) {
+  // A verified email can bind only an active, unclaimed account. A concurrent insert
+  // under the same subject is handled by the final read.
+  try {
+    await db
+      .insert(users)
+      .values({
+        auth0Subject: input.subject,
+        email: input.email,
+        fullName: input.fullName,
+        role: input.defaultAdmin ? "platform_admin" : "student",
+        emailVerifiedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: users.email,
+        set: {
+          auth0Subject: input.subject,
+          emailVerifiedAt: new Date(),
+          ...(input.defaultAdmin && {
+            role: sql<UserRole>`case when exists (
+              select 1
+              from "admin_audit_logs"
+              where "admin_audit_logs"."target_user_id" = "users"."id"
+                and "admin_audit_logs"."previous_role" is distinct from "admin_audit_logs"."new_role"
+            ) then "users"."role" else 'platform_admin'::user_role end`,
+          }),
+        },
+        setWhere: and(
+          isNull(users.auth0Subject),
+          eq(users.isActive, true),
+        ),
+      });
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : null;
+    if (
+      !cause ||
+      typeof cause !== "object" ||
+      !("constraint" in cause) ||
+      cause.constraint !== "users_auth0_subject_unique"
+    )
+      throw error;
+  }
+  return findAuthProfileBySubject(input.subject);
+}
+
+export async function promoteDefaultAdmin(subject: string, verifiedEmail: string) {
+  await db
+    .update(users)
+    .set({ role: "platform_admin" })
+    .where(
+      and(
+        eq(users.auth0Subject, subject),
+        eq(users.email, verifiedEmail),
+        eq(users.isActive, true),
+        sql`not exists (
+          select 1
+          from "admin_audit_logs"
+          where "admin_audit_logs"."target_user_id" = "users"."id"
+            and "admin_audit_logs"."previous_role" is distinct from "admin_audit_logs"."new_role"
+        )`,
+      ),
+    );
+  return findAuthProfileBySubject(subject);
+}
+
+export async function recordLastLoginIfNewer(userId: string, loginAt: Date) {
+  await db
+    .update(users)
+    .set({ lastLoginAt: loginAt })
+    .where(
+      and(
+        eq(users.id, userId),
+        eq(users.isActive, true),
+        or(isNull(users.lastLoginAt), lt(users.lastLoginAt, loginAt)),
+      ),
+    );
+}
+
+export async function updateOwnProfile(
+  subject: string,
+  changes: ProfileChanges,
+) {
+  const [updated] = await db
+    .update(users)
+    .set(changes)
+    .where(and(eq(users.auth0Subject, subject), eq(users.isActive, true)))
+    .returning(profileColumns);
+  return updated ?? null;
+}
+
+export async function findOwnProfileAvatar(subject: string) {
+  const [row] = await db
+    .select({ image: users.profileAvatar })
+    .from(users)
+    .where(and(eq(users.auth0Subject, subject), eq(users.isActive, true)));
+  return row?.image ?? null;
+}
 
 export type UpdateUserInput = Partial<
   Omit<CreateUserInput, "id" | "createdAt" | "updatedAt">
@@ -144,10 +295,7 @@ export async function listUsers(
   if (input.search) {
     const pattern = `%${escapeLike(input.search)}%`;
     conditions.push(
-      or(
-        ilike(users.fullName, pattern),
-        ilike(users.email, pattern),
-      ) as SQL,
+      or(ilike(users.fullName, pattern), ilike(users.email, pattern)) as SQL,
     );
   }
   if (input.role) {

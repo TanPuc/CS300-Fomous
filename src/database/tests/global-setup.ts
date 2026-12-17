@@ -1,7 +1,10 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 export default async function globalSetup() {
   process.env.DATABASE_URL ??=

@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Fomous",
-  description: "Sign in to Fomous",
+  title: "Sign in to Fomous",
+  description: "Sign in with your HCMUS account to explore campus events.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

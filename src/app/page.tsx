@@ -1,10 +1,15 @@
-import { auth0 } from "@/lib/auth0";
-import LoginCard from "@/components/LoginCard";
+import AuthScreen from "@/components/AuthScreen";
+import { getAuthContext } from "@/lib/current-user";
+import { enforceBrowserSession } from "@/server/authorization";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export default async function Home() {
-  const session = await auth0.getSession();
+  const context = await getAuthContext();
+  enforceBrowserSession(context);
 
-  return <LoginCard email={session?.user.email} />;
+  if (context.status === "active") redirect("/events");
+
+  return <AuthScreen />;
 }

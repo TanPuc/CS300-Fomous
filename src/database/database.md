@@ -254,6 +254,7 @@ A student club/organization. Only `verified` clubs may publish events.
 | `id` | `uuid` | PK |
 | `name` | `text` | NOT NULL, non-blank |
 | `slug` | `text` | NOT NULL; lowercase URL slug; unique among non-deleted clubs |
+| `category` | `text` | nullable directory category (`Technology`, `Academic`, etc.) |
 | `description` | `text` | |
 | `logo_url`, `website_url` | `text` | |
 | `contact_email` | `citext` | |
@@ -360,6 +361,15 @@ Unique `(event_id, resource_type, url)`.
 | --- | --- | --- |
 | `user_id` | `uuid` | FK $\rightarrow$ `users.id` ON DELETE CASCADE, PK part |
 | `club_id` | `uuid` | FK $\rightarrow$ `clubs.id` ON DELETE CASCADE, PK part |
+| `notify_email` | `boolean` | NOT NULL DEFAULT true |
+| `subscribed_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
+
+### `user_tag_subscriptions`
+
+| Column | Type | Constraints / notes |
+| --- | --- | --- |
+| `user_id` | `uuid` | FK $\rightarrow$ `users.id` ON DELETE CASCADE, PK part |
+| `tag_id` | `uuid` | FK $\rightarrow$ `tags.id` ON DELETE CASCADE, PK part |
 | `notify_email` | `boolean` | NOT NULL DEFAULT true |
 | `subscribed_at` | `timestamptz` | NOT NULL DEFAULT `now()` |
 
