@@ -54,31 +54,31 @@ def validate(model_output: dict, post: dict) -> dict:
         return row
 
     row.update({field: _strip(model_output[field]) for field in EVENT_FIELDS})
-    
-    # if row["event_type"] not in EVENT_TYPES:
-    #     row["event_type"] = None
+
+    if row["event_type"] not in EVENT_TYPES:
+        row["event_type"] = None
     row["tags"] = json.dumps([row["event_type"]] if row["event_type"] else [])
     row["title"] = row["title"] or _strip(post["title"])
 
-    # if row["banner_url"] not in post["image_urls"]:
-    #     row["banner_url"] = None
-    # for field in ("meeting_url", "registration_url"):
-    #     url = row[field]
-    #     if url and url not in post["outbound_links"] and url not in (post["body_text"] or ""):
-    #         row[field] = None
+    if row["banner_url"] not in post["image_urls"]:
+        row["banner_url"] = None
+    for field in ("meeting_url", "registration_url"):
+        url = row[field]
+        if url and url not in post["outbound_links"] and url not in (post["body_text"] or ""):
+            row[field] = None
 
-    # start = _parse_date(row["start_at"], zone, time.min)
-    # end = _parse_date(row["end_at"], zone, time(23, 59, 59))
-    # deadline = _parse_date(row["registration_deadline"], zone, time(23, 59, 59))
-    # if row["event_type"] == "application":
-    #     start = end = None
-    # if start and end and end <= start:
-    #     end = None
-    # if start and deadline and deadline > start:
-    #     deadline = None
-    # row.update(
-    #     start_at=start.isoformat() if start else None,
-    #     end_at=end.isoformat() if end else None,
-    #     registration_deadline=deadline.isoformat() if deadline else None,
-    # )
+    start = _parse_date(row["start_at"], zone, time.min)
+    end = _parse_date(row["end_at"], zone, time(23, 59, 59))
+    deadline = _parse_date(row["registration_deadline"], zone, time(23, 59, 59))
+    if row["event_type"] == "application":
+        start = end = None
+    if start and end and end <= start:
+        end = None
+    if start and deadline and deadline > start:
+        deadline = None
+    row.update(
+        start_at=start.isoformat() if start else None,
+        end_at=end.isoformat() if end else None,
+        registration_deadline=deadline.isoformat() if deadline else None,
+    )
     return row

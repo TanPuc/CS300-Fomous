@@ -105,10 +105,6 @@ export default function OrganizerClubsSection({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e8ec] pb-4 mb-4">
           <div>
             <h2 className={styles.sectionTitle}>Managed Clubs</h2>
-            <p className={styles.sectionDesc}>
-              Manage club member rosters, send targeted event announcements,
-              update club profiles, or propose a new club.
-            </p>
           </div>
           <button
             type="button"

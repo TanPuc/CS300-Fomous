@@ -28,6 +28,7 @@ def main() -> int:
     run_parser = commands.add_parser("run", help="Fetch, parse, and store posts")
     run_parser.add_argument("--site", required=True, choices=config.SITES)
     run_parser.add_argument("--limit", type=_limit)
+    run_parser.add_argument("--db-url", help="PostgreSQL connection string or SQLite path")
     parse_parser = commands.add_parser("parse-file", help="Parse saved HTML offline")
     parse_parser.add_argument("--site", required=True, choices=config.SITES)
     parse_parser.add_argument("--url", required=True)
@@ -54,8 +55,9 @@ def main() -> int:
         print(json.dumps(asdict(post), ensure_ascii=False, indent=2) if post else "not a post")
         return 0
 
+    target_db = args.db_url or config.DB_PATH
     fetcher = Fetcher(args.site)
-    with closing(db.init_db(config.DB_PATH)) as connection:
+    with closing(db.init_db(target_db)) as connection:
         errors = run(adapter, fetcher, connection, config.RAW_DIR, args.limit)
     return int(errors > 0)
 

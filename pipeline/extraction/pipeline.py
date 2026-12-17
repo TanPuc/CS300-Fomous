@@ -1,6 +1,5 @@
 import json
 import logging
-import sqlite3
 import time
 
 from retrieval import db
@@ -30,15 +29,22 @@ def _extract(post: dict, images: list[tuple[str, bytes]]) -> tuple[dict, dict]:
     raise RuntimeError("Format retry loop ended unexpectedly")
 
 
-def run(connection: sqlite3.Connection, limit: int, dry_run: bool = False) -> int:
+def run_with_stats(
+    connection, limit: int, dry_run: bool = False, site: str | None = None
+) -> dict:
     started = time.monotonic()
-    posts = db.select_unprocessed_posts(connection, config.PROMPT_VERSION, limit)
+    posts = (
+        db.select_unprocessed_posts(connection, config.PROMPT_VERSION, limit, site=site)
+        if site
+        else db.select_unprocessed_posts(connection, config.PROMPT_VERSION, limit)
+    )
     model = "unavailable"
     images_used = events = non_events = skipped_no_content = 0
     errors = []
     fetchers = {}
     last_completion = None
     aborted = False
+    abort_reason: str | None = None
     delay = config.GEMINI_DELAY_SECONDS if config.LLM_PROVIDER == "gemini" else config.LOCAL_DELAY_SECONDS
 
     try:
@@ -50,10 +56,10 @@ def run(connection: sqlite3.Connection, limit: int, dry_run: bool = False) -> in
                 images = []
                 text_length = len(post["body_text"] or "")
                 if config.USE_IMAGES and post["image_urls"] and text_length < config.IMAGE_TEXT_THRESHOLD:
-                    site = post["source_site"]
-                    if site not in fetchers:
-                        fetchers[site] = Fetcher(site)
-                    images = prepare_images(post, fetchers[site])
+                    post_site = post["source_site"]
+                    if post_site not in fetchers:
+                        fetchers[post_site] = Fetcher(post_site)
+                    images = prepare_images(post, fetchers[post_site])
 
                 if config.USE_IMAGES and text_length < config.MIN_TEXT_CHARS and post["image_urls"] and not images:
                     skipped_no_content += 1
@@ -74,7 +80,12 @@ def run(connection: sqlite3.Connection, limit: int, dry_run: bool = False) -> in
                 if dry_run:
                     print(json.dumps({"url": url, "reason": output["reason"], "row": row}, ensure_ascii=False))
                 else:
-                    db.insert_structured_post(connection, row)
+                    row_to_store = (
+                        {**row, "llm_reason": output.get("reason")}
+                        if db.is_postgres(connection)
+                        else row
+                    )
+                    db.insert_structured_post(connection, row_to_store)
                 events += row["is_event"]
                 non_events += 1 - row["is_event"]
             except (llm.QuotaExceeded, llm.ProviderUnavailable):
@@ -86,13 +97,32 @@ def run(connection: sqlite3.Connection, limit: int, dry_run: bool = False) -> in
     except (llm.QuotaExceeded, llm.ProviderUnavailable) as error:
         logger.error("Extraction aborted: %s", error)
         aborted = True
+        abort_reason = str(error)
 
+    seconds = round(time.monotonic() - started, 1)
     print(
         f"provider={config.LLM_PROVIDER} model={model} selected={len(posts)} "
         f"images_used={images_used} events={events} non_events={non_events} "
         f"skipped_no_content={skipped_no_content} errors={len(errors)} "
-        f"seconds={time.monotonic() - started:.1f}"
+        f"seconds={seconds:.1f}"
     )
     for url in errors:
         print(f"error_url={url}")
-    return int(aborted)
+    return {
+        "provider": config.LLM_PROVIDER,
+        "model": model,
+        "selected": len(posts),
+        "images_used": images_used,
+        "events": events,
+        "non_events": non_events,
+        "skipped_no_content": skipped_no_content,
+        "errors": errors,
+        "seconds": seconds,
+        "aborted": aborted,
+        "abort_reason": abort_reason,
+    }
+
+
+def run(connection, limit: int, dry_run: bool = False) -> int:
+    stats = run_with_stats(connection, limit, dry_run=dry_run)
+    return int(stats["aborted"])

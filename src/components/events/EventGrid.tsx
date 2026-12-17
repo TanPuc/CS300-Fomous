@@ -109,7 +109,6 @@ export default function EventGrid({
         <div className={styles.toolbar}>
           <div className={styles.headingGroup}>
             <h1>Discover events</h1>
-            <p>Every club event, seminar and workshop at HCMUS in one feed.</p>
           </div>
 
           <div className={styles.toolbarControls}>

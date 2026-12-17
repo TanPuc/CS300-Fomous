@@ -276,7 +276,7 @@ export default function EventCalendar({
         </div>
         <div className={styles.legendRow}>
           <div className={styles.legend}>
-            <span>Legend</span>
+            <span>Legend:</span>
             {Object.entries(COLORS).map(([label, color]) => (
               <span key={label}>
                 <i style={{ background: color }} />

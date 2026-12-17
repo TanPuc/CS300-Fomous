@@ -271,10 +271,6 @@ export default function OrganizerDashboard() {
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Organizer Hub</h1>
-          <p className={styles.subtitle}>
-            Manage club events, student member rosters, club profiles, and
-            event announcements.
-          </p>
         </div>
 
         <div className={styles.headerActions}>
@@ -494,9 +490,6 @@ export default function OrganizerDashboard() {
           <div className={styles.emptyState}>
             <p className="m-0 font-semibold text-[#1f2328]">
               No matching events found
-            </p>
-            <p className="m-0 text-sm">
-              Create a new event draft or adjust your current filters.
             </p>
             <Link
               href="/organizer/events/new"

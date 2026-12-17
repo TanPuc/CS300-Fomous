@@ -451,10 +451,6 @@ export default function SubscriptionsView({
           <div className={styles.headerTitleRow}>
             <div>
               <h1>Subscriptions &amp; notifications</h1>
-              <p className={styles.subtitle}>
-                Follow HCMUS clubs and event tags to customize your campus
-                updates and email alerts.
-              </p>
             </div>
             {isAuthenticated && (
               <div className={styles.headerCounts} aria-label="Subscription totals">

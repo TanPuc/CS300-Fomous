@@ -18,8 +18,9 @@ import EditUserDialog, {
 } from "./EditUserDialog";
 import AdminClubManagement from "./AdminClubManagement";
 import AdminEventModeration from "./AdminEventModeration";
+import AdminFeedReviewQueue from "./AdminFeedReviewQueue";
 
-type AdminTab = "users" | "clubs" | "events" | "audit-log";
+type AdminTab = "users" | "clubs" | "events" | "feed-review" | "audit-log";
 type AuditKind = "users" | "clubs" | "events";
 
 type AuditLogEntryDto = {
@@ -101,6 +102,7 @@ const SORT_OPTIONS = [
 function parseTab(raw: string | null): AdminTab {
   if (raw === "clubs") return "clubs";
   if (raw === "events") return "events";
+  if (raw === "feed-review") return "feed-review";
   if (raw === "audit-log") return "audit-log";
   return "users";
 }
@@ -139,6 +141,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   const [usersRefreshTick, setUsersRefreshTick] = useState(0);
   const [auditRefreshTick, setAuditRefreshTick] = useState(0);
   const [pendingClubsCount, setPendingClubsCount] = useState(0);
+  const [pendingFeedCount, setPendingFeedCount] = useState(0);
 
   const usersRequestKey = `${userSearchParam}|${userRoleParam}|${userStatusParam}|${userSortByParam}|${userSortOrderParam}|${userPageParam}|${usersRefreshTick}`;
   const auditRequestKey = `${auditKindParam}|${auditSearchParam}|${auditActionParam}|${auditPageParam}|${auditRefreshTick}`;
@@ -178,6 +181,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   const usersTabRef = useRef<HTMLButtonElement>(null);
   const clubsTabRef = useRef<HTMLButtonElement>(null);
   const eventsTabRef = useRef<HTMLButtonElement>(null);
+  const feedTabRef = useRef<HTMLButtonElement>(null);
   const auditTabRef = useRef<HTMLButtonElement>(null);
 
   const updateUrlParams = useCallback(
@@ -277,7 +281,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
     userPageParam,
   ]);
 
-  // Load pending club count badge on initial mount.
+  // Load pending club and feed review badge counts on initial mount.
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/admin/clubs?status=pending&limit=1", {
@@ -291,6 +295,19 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         }
       })
       .catch(() => undefined);
+
+    fetch("/api/admin/feed/items?status=pending&limit=1", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!controller.signal.aborted && body?.counts) {
+          setPendingFeedCount(Number(body.counts.pending ?? 0));
+        }
+      })
+      .catch(() => undefined);
+
     return () => controller.abort();
   }, []);
 
@@ -372,7 +389,13 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   function handleTabKeyDown(event: React.KeyboardEvent, tab: AdminTab) {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     event.preventDefault();
-    const order: AdminTab[] = ["users", "clubs", "events", "audit-log"];
+    const order: AdminTab[] = [
+      "users",
+      "clubs",
+      "events",
+      "feed-review",
+      "audit-log",
+    ];
     const idx = order.indexOf(tab);
     const delta = event.key === "ArrowRight" ? 1 : -1;
     const nextTab = order[(idx + delta + order.length) % order.length];
@@ -381,6 +404,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       users: usersTabRef,
       clubs: clubsTabRef,
       events: eventsTabRef,
+      "feed-review": feedTabRef,
       "audit-log": auditTabRef,
     };
     refMap[nextTab].current?.focus();
@@ -400,10 +424,6 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Admin Dashboard</h1>
-          <p className={styles.subtitle}>
-            Manage user roles, club verification, event moderation, and
-            administrative audit history.
-          </p>
         </div>
       </div>
 
@@ -453,6 +473,24 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           Event Moderation
         </button>
         <button
+          ref={feedTabRef}
+          id="tab-feed-review"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "feed-review"}
+          aria-controls="panel-feed-review"
+          className={`${styles.tab} ${activeTab === "feed-review" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "feed-review" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "feed-review")}
+        >
+          <span>Feed Review</span>
+          {pendingFeedCount > 0 && (
+            <span className={styles.tabBadge} title="Pending extracted events">
+              {pendingFeedCount}
+            </span>
+          )}
+        </button>
+        <button
           ref={auditTabRef}
           id="tab-audit-log"
           type="button"
@@ -488,6 +526,11 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       ) : activeTab === "events" ? (
         <AdminEventModeration
           onStatusNotice={(msg) => setStatusMessage(msg)}
+        />
+      ) : activeTab === "feed-review" ? (
+        <AdminFeedReviewQueue
+          onStatusNotice={(msg) => setStatusMessage(msg)}
+          onPendingCountChange={(count) => setPendingFeedCount(count)}
         />
       ) : activeTab === "users" ? (
         <section

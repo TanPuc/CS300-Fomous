@@ -47,7 +47,7 @@ exactly from the outbound links list. Use null if no matching URL is supplied.
 A meeting_url is for an online session such as Zoom, Meet, or Teams. A registration_url
 is a sign-up form or application page.
 
-For an application, set event_type to internship-job or internship-research.
+For an application, set event_type to application.
 Set start_at to the date the application opens if the post states one, otherwise
 to the post's published date. Set end_at and registration_deadline both to the
 application deadline. If the post states no deadline, set end_at and

@@ -25,6 +25,7 @@ type EventCardProps = {
   onToggleTag?: (tag: Pick<EventTagDto, "id" | "name" | "slug">) => void;
   onRegistered?: (eventId: string) => void;
   onUnregistered?: (eventId: string) => void;
+  previewMode?: boolean;
 };
 
 export default function EventCard({
@@ -37,6 +38,7 @@ export default function EventCard({
   onToggleTag,
   onRegistered,
   onUnregistered,
+  previewMode = false,
 }: EventCardProps) {
   const statusText = getLifecycleLabel(event.lifecycle);
   const statusTone = getLifecycleTone(event.lifecycle);
@@ -52,11 +54,13 @@ export default function EventCard({
 
   return (
     <article className={styles.card}>
-      <Link
-        className={styles.stretchedLink}
-        href={`/events/${event.slug}`}
-        aria-label={`Open event details: ${event.title}`}
-      />
+      {!previewMode && (
+        <Link
+          className={styles.stretchedLink}
+          href={`/events/${event.slug}`}
+          aria-label={`Open event details: ${event.title}`}
+        />
+      )}
       <div className={styles.banner}>
         {event.bannerUrl ? (
           <img
@@ -102,7 +106,7 @@ export default function EventCard({
           )}
         </div>
         <div className={styles.hostRow}>
-          {event.club ? (
+          {event.club && !previewMode ? (
             <Link
               href={`/clubs/${event.club.slug}`}
               className={styles.clubLink}
@@ -121,7 +125,20 @@ export default function EventCard({
               <span className={styles.clubName}>{clubName}</span>
             </>
           )}
-          {event.lifecycle === "archived" ? (
+          {previewMode ? (
+            <button
+              className={styles.register}
+              type="button"
+              disabled
+              title="Student registration action preview"
+            >
+              {event.lifecycle === "archived"
+                ? "Event ended"
+                : deadlinePassed
+                  ? "Registration closed"
+                  : "Register"}
+            </button>
+          ) : event.lifecycle === "archived" ? (
             <button
               className={styles.register}
               type="button"

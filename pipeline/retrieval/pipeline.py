@@ -1,5 +1,4 @@
 import logging
-import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 from hashlib import sha1
@@ -42,13 +41,14 @@ def select_new(
     return [ref for _, ref in selected]
 
 
-def run(
+def run_with_stats(
     adapter: SiteAdapter,
     fetcher: Fetcher,
-    connection: sqlite3.Connection,
+    connection,
     raw_dir: str,
     limit: int | None = None,
-) -> int:
+    run_id: str | None = None,
+) -> dict:
     start = time.monotonic()
     now = datetime.now(timezone.utc)
     discovered = 0
@@ -63,8 +63,20 @@ def run(
             ref for ref in refs if adapter.is_candidate(ref.url) and fetcher.can_fetch(ref.url)
         ]
     except Exception as error:
-        url = fetcher.requested_urls[-1] if fetcher.requested_urls else fetcher.sitemap_url
-        db.log_error(connection, url, adapter.name, str(error), datetime.now(timezone.utc).isoformat())
+        url = (
+            fetcher.requested_urls[-1]
+            if getattr(fetcher, "requested_urls", None)
+            else getattr(fetcher, "sitemap_url", None)
+            or config.SITES[adapter.name]["base_url"]
+        )
+        db.log_error(
+            connection,
+            url,
+            adapter.name,
+            str(error),
+            datetime.now(timezone.utc).isoformat(),
+            run_id=run_id,
+        )
         logger.error("Discovery failed at %s: %s", url, error)
         errors += 1
     else:
@@ -92,15 +104,40 @@ def run(
                     parsed += 1
             except Exception as error:
                 db.log_error(
-                    connection, ref.url, adapter.name, str(error),
+                    connection,
+                    ref.url,
+                    adapter.name,
+                    str(error),
                     datetime.now(timezone.utc).isoformat(),
+                    run_id=run_id,
                 )
                 logger.error("Failed at %s: %s", ref.url, error)
                 errors += 1
 
+    seconds = round(time.monotonic() - start, 1)
     print(
         f"discovered={discovered} candidates={len(candidates)} new={len(new)} "
         f"fetched={fetched} parsed ok={parsed} not_post={not_post} errors={errors} "
-        f"seconds={time.monotonic() - start:.1f}"
+        f"seconds={seconds:.1f}"
     )
-    return errors
+    return {
+        "discovered": discovered,
+        "candidates": len(candidates),
+        "new": len(new),
+        "fetched": fetched,
+        "parsed": parsed,
+        "not_post": not_post,
+        "errors": errors,
+        "seconds": seconds,
+    }
+
+
+def run(
+    adapter: SiteAdapter,
+    fetcher: Fetcher,
+    connection,
+    raw_dir: str,
+    limit: int | None = None,
+) -> int:
+    stats = run_with_stats(adapter, fetcher, connection, raw_dir, limit)
+    return stats["errors"]

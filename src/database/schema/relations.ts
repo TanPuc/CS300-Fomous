@@ -12,8 +12,11 @@ import { eventRegistrations } from "./event-registrations";
 import { eventResources } from "./event-resources";
 import { eventTags } from "./event-tags";
 import { events } from "./events";
+import { feedExtractedEvents } from "./feed-extracted-events";
 import { feedFetchCheckpoints } from "./feed-fetch-checkpoints";
+import { feedFetchErrors } from "./feed-fetch-errors";
 import { feedFetchRuns } from "./feed-fetch-runs";
+import { feedPosts } from "./feed-posts";
 import { mediaAssets } from "./media-assets";
 import { notifications } from "./notifications";
 import { tags } from "./tags";
@@ -191,10 +194,52 @@ export const feedFetchCheckpointsRelations = relations(
   }),
 );
 
-export const feedFetchRunsRelations = relations(feedFetchRuns, ({ one }) => ({
+export const feedFetchRunsRelations = relations(feedFetchRuns, ({ one, many }) => ({
   club: one(clubs, {
     fields: [feedFetchRuns.clubId],
     references: [clubs.id],
+  }),
+  triggeredByUser: one(users, {
+    fields: [feedFetchRuns.triggeredBy],
+    references: [users.id],
+  }),
+  errors: many(feedFetchErrors),
+}));
+
+export const feedPostsRelations = relations(feedPosts, ({ many }) => ({
+  extractedEvents: many(feedExtractedEvents),
+}));
+
+export const feedExtractedEventsRelations = relations(
+  feedExtractedEvents,
+  ({ one }) => ({
+    post: one(feedPosts, {
+      fields: [feedExtractedEvents.postUrl],
+      references: [feedPosts.url],
+    }),
+    club: one(clubs, {
+      fields: [feedExtractedEvents.clubId],
+      references: [clubs.id],
+    }),
+    reviewedByUser: one(users, {
+      fields: [feedExtractedEvents.reviewedBy],
+      references: [users.id],
+    }),
+    editedByUser: one(users, {
+      fields: [feedExtractedEvents.editedBy],
+      references: [users.id],
+    }),
+    publishedEvent: one(events, {
+      fields: [feedExtractedEvents.publishedEventId],
+      references: [events.id],
+    }),
+  }),
+);
+
+export const feedFetchErrorsRelations = relations(feedFetchErrors, ({ one }) => ({
+  run: one(feedFetchRuns, {
+    fields: [feedFetchErrors.runId],
+    references: [feedFetchRuns.id],
   }),
 }));
 

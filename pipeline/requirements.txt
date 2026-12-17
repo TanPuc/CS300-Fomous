@@ -19,9 +19,11 @@ packaging==26.4
 pandas==3.1.2
 pillow==13.0.0
 protobuf==7.37.0
+psycopg[binary]>=3.2
 pyarrow==26.0.1
 pydeck==0.9.4
 python-dateutil==4.0.0
+python-dotenv>=1.0
 python-multipart==0.0.34
 referencing==0.37.0
 requests==2.34.2
