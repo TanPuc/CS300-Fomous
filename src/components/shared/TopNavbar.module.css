@@ -323,6 +323,11 @@
   overflow: hidden;
 }
 
+.profileWrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
 .avatar {
   display: inline-block;
   width: 40px;
@@ -340,26 +345,190 @@
   object-fit: cover;
 }
 
-.signIn,
-.roleBadge {
-  flex: none;
-  border-radius: 16px;
+.profilePopover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 80;
+  width: min(296px, calc(100vw - 32px));
+  padding: 14px;
+  border: 1px solid #d8dce2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+}
+
+.profilePopover::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
+.profileHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profileAvatarLg {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #eef3fa;
+  color: #003f88;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.profileAvatarLg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profileIdentity {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.profileName {
+  margin: 0;
+  color: #1f2328;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.profileRolePill {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.roleStudent {
+  background: #e8f0fb;
+  color: #003f88;
+}
+
+.roleOrganizer {
+  background: #e4f3f1;
+  color: #00534d;
+}
+
+.roleAdmin {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.profileDetails {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #eceff3;
+  font-size: 12px;
+  color: #505965;
+}
+
+.profileDetailRow {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.profileDetailLabel {
+  font-weight: 600;
+  color: #39414c;
+}
+
+.profileLinks {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #eceff3;
+}
+
+.profileMenuLink {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #1f2328;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.profileMenuLink:hover {
+  background: #f4f5f7;
+  color: #003f88;
+}
+
+.profileMenuLink:focus-visible,
+.profileSignOut:focus-visible {
+  outline: 3px solid #9bbce0;
+  outline-offset: 2px;
+}
+
+.profileFooter {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #eceff3;
+}
+
+.profileSignOut {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #b42318;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.profileSignOut:hover {
+  background: #911c13;
+}
+
 .signIn {
+  flex: none;
+  border-radius: 8px;
+  white-space: nowrap;
   padding: 8px 14px;
   background: #003f88;
   color: white;
   font-size: 14px;
   font-weight: 600;
+  text-decoration: none;
 }
 
-.roleBadge {
-  padding: 4px 8px;
-  background: #eef1f5;
-  color: #4a515a;
-  font-size: 12px;
+.signIn:hover {
+  background: #00316b;
 }
 
 @media (max-width: 900px) {

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { fetchCalendar } from "@/lib/api/events";
@@ -16,6 +15,7 @@ import {
   type CalendarView,
 } from "@/lib/events/calendar";
 import { toRegistrationEvent } from "@/lib/events/registration";
+import type { EventTagDto } from "@/lib/events/types";
 import type { RegistrationStep } from "@/types/registration";
 import type { AppRole } from "@/lib/rbac";
 import TopNavbar from "../shared/TopNavbar";
@@ -39,30 +39,48 @@ const readToday = () => todayKey();
 
 type EventCalendarProps = {
   role?: AppRole;
+  embedded?: boolean;
+  externalQuery?: string;
+  onClearQuery?: () => void;
   isAuthenticated?: boolean;
   hasGoogleCalendarLinked?: boolean;
   initialRegisteredEventIds?: string[];
   initialFollowedTagIds?: string[];
+  externalRegisteredEventIds?: Set<string>;
+  onRegisteredEvent?: (eventId: string) => void;
+  onUnregisteredEvent?: (eventId: string) => void;
+  externalFollowedTagIds?: ReadonlySet<string>;
+  externalPendingTagIds?: ReadonlySet<string>;
+  onExternalToggleTag?: (tag: Pick<EventTagDto, "id" | "name" | "slug">) => void;
 };
 
 export default function EventCalendar({
   role = "guest",
+  embedded = false,
+  externalQuery,
+  onClearQuery,
   isAuthenticated = false,
   hasGoogleCalendarLinked = false,
   initialRegisteredEventIds = [],
   initialFollowedTagIds = [],
+  externalRegisteredEventIds,
+  onRegisteredEvent,
+  onUnregisteredEvent,
+  externalFollowedTagIds,
+  externalPendingTagIds,
+  onExternalToggleTag,
 }: EventCalendarProps) {
   const initialParams = useSearchParams();
-  const [registeredEventIds, setRegisteredEventIds] = useState(
+  const [localRegisteredEventIds, setLocalRegisteredEventIds] = useState(
     () => new Set(initialRegisteredEventIds),
   );
-  const {
-    followedTagIds,
-    pendingTagIds,
-    toast,
-    dismissToast,
-    toggleTagFollow,
-  } = useTagSubscriptions(initialFollowedTagIds, isAuthenticated);
+  const registeredEventIds = externalRegisteredEventIds ?? localRegisteredEventIds;
+  const [registeredOnly, setRegisteredOnly] = useState(false);
+  const localTags = useTagSubscriptions(initialFollowedTagIds, isAuthenticated);
+  const followedTagIds = externalFollowedTagIds ?? localTags.followedTagIds;
+  const pendingTagIds = externalPendingTagIds ?? localTags.pendingTagIds;
+  const toggleTagFollow = onExternalToggleTag ?? localTags.toggleTagFollow;
+  const { toast, dismissToast } = localTags;
   const [cancellingEventId, setCancellingEventId] = useState<string | null>(
     null,
   );
@@ -91,7 +109,7 @@ export default function EventCalendar({
     initialParams.toString(),
   );
   const params = new URLSearchParams(location);
-  const value = params.get("view");
+  const value = params.get(embedded ? "scale" : "view");
   const view: CalendarView =
     value === "week" || value === "day" ? value : "month";
   const date = params.get("date");
@@ -102,7 +120,7 @@ export default function EventCalendar({
   );
   const anchor = validDate(date) ? date : today;
   const period = calendarPeriod(anchor, view);
-  const query = params.get("q") ?? "";
+  const query = externalQuery ?? params.get("q") ?? "";
   const selected = params.getAll("tag");
   const taxonomy = useEventFilters();
   const [attempt, retry] = useState(0);
@@ -135,7 +153,12 @@ export default function EventCalendar({
     replace = false,
   ) {
     const next = new URLSearchParams(window.location.search);
-    next.set("view", changes.view ?? view);
+    if (embedded) {
+      next.set("view", "calendar");
+      next.set("scale", changes.view ?? view);
+    } else {
+      next.set("view", changes.view ?? view);
+    }
     next.set("date", changes.date ?? anchor);
     if (changes.q !== undefined) {
       if (changes.q) next.set("q", changes.q);
@@ -145,7 +168,7 @@ export default function EventCalendar({
       next.delete("tag");
       changes.tags.forEach((tag) => next.append("tag", tag));
     }
-    const url = "/calendar?" + next;
+    const url = (embedded ? "/events?" : "/calendar?") + next;
     if (replace) window.history.replaceState(null, "", url);
     else window.history.pushState(null, "", url);
     window.dispatchEvent(new Event("calendar-location"));
@@ -159,6 +182,26 @@ export default function EventCalendar({
   const activeModalEvent = manualModalEvent ?? returnedModalEvent;
   const isOauthReturnModal = !manualModalEvent && Boolean(returnedModalEvent);
 
+  function markRegistered(eventId: string) {
+    if (onRegisteredEvent) {
+      onRegisteredEvent(eventId);
+    } else {
+      setLocalRegisteredEventIds((prev) => new Set(prev).add(eventId));
+    }
+  }
+
+  function markUnregistered(eventId: string) {
+    if (onUnregisteredEvent) {
+      onUnregisteredEvent(eventId);
+    } else {
+      setLocalRegisteredEventIds((prev) => {
+        const next = new Set(prev);
+        next.delete(eventId);
+        return next;
+      });
+    }
+  }
+
   async function handleUnregister(eventId: string) {
     setCancellingEventId(eventId);
     try {
@@ -167,11 +210,7 @@ export default function EventCalendar({
         { method: "DELETE" },
       );
       if (res.ok) {
-        setRegisteredEventIds((prev) => {
-          const next = new Set(prev);
-          next.delete(eventId);
-          return next;
-        });
+        markUnregistered(eventId);
       }
     } finally {
       setCancellingEventId(null);
@@ -179,6 +218,9 @@ export default function EventCalendar({
   }
   const keyword = query.trim().toLocaleLowerCase();
   const visible = events.filter((event) => {
+    if (registeredOnly && isAuthenticated && !registeredEventIds.has(event.id)) {
+      return false;
+    }
     const tags = event.tags.map((tag) => tag.slug);
     if (!selected.every((slug) => tags.includes(slug))) return false;
     return (
@@ -224,153 +266,148 @@ export default function EventCalendar({
         : [...selected, slug],
     });
   }
-  return (
-    <div className={styles.page}>
-      <TopNavbar
-        role={role}
-        calendar
-        searchValue={query}
-        onSearchChange={(q) => update({ q }, true)}
-      />
-      <main className={styles.main}>
-        <div className={styles.toolbar}>
-          <div className={styles.controls}>
-            <h1>{title}</h1>
-            <button
-              aria-label={`Previous ${view}`}
-              onClick={() => update({ date: moveDate(anchor, view, -1) })}
-            >
-              ‹
-            </button>
-            <button onClick={() => update({ date: today })}>Today</button>
-            <button
-              aria-label={`Next ${view}`}
-              onClick={() => update({ date: moveDate(anchor, view, 1) })}
-            >
-              ›
-            </button>
-          </div>
-          <div className={styles.controls}>
-            <div
-              className={styles.segmented}
-              aria-label="Calendar display"
-              role="group"
-            >
-              {(["month", "week", "day"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  aria-pressed={view === mode}
-                  onClick={() => update({ view: mode })}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-            <nav className={styles.segmented} aria-label="Event view">
-              <Link href="/events">Grid</Link>
-              <Link aria-current="page" href="/calendar">
-                Calendar
-              </Link>
-            </nav>
+  const calendarBody = (
+    <>
+      <div className={styles.toolbar}>
+        <div className={styles.controls}>
+          {embedded ? <h2>{title}</h2> : <h1>{title}</h1>}
+          <button
+            type="button"
+            aria-label={`Previous ${view}`}
+            onClick={() => update({ date: moveDate(anchor, view, -1) })}
+          >
+            ‹
+          </button>
+          <button type="button" onClick={() => update({ date: today })}>
+            Today
+          </button>
+          <button
+            type="button"
+            aria-label={`Next ${view}`}
+            onClick={() => update({ date: moveDate(anchor, view, 1) })}
+          >
+            ›
+          </button>
+        </div>
+        <div className={styles.controls}>
+          <div
+            className={styles.segmented}
+            aria-label="Calendar display"
+            role="group"
+          >
+            {(["month", "week", "day"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={view === mode}
+                onClick={() => update({ view: mode })}
+              >
+                {mode}
+              </button>
+            ))}
           </div>
         </div>
-        <div className={styles.legendRow}>
-          <div className={styles.legend}>
-            <span>Legend</span>
-            {Object.entries(COLORS).map(([label, color]) => (
-              <span key={label}>
-                <i style={{ background: color }} />
-                {label}
-              </span>
-            ))}
-            <span>
-              <b className={styles.warning}>!</b> Overlaps another event
+      </div>
+      <div className={styles.legendRow}>
+        <div className={styles.legend}>
+          <span>Legend</span>
+          {Object.entries(COLORS).map(([label, color]) => (
+            <span key={label}>
+              <i style={{ background: color }} />
+              {label}
             </span>
-          </div>
-          <label
-            className={styles.registered}
-            title="Attendance tracking is unavailable."
-          >
+          ))}
+          <span>
+            <b className={styles.warning}>!</b> Overlaps another event
+          </span>
+        </div>
+        {isAuthenticated && (
+          <label className={styles.registered}>
             <input
               type="checkbox"
               role="switch"
-              disabled
-              aria-describedby="attendance-info"
+              checked={registeredOnly}
+              onChange={(event) =>
+                setRegisteredOnly(event.currentTarget.checked)
+              }
             />{" "}
             My registered events only
-            <span id="attendance-info" className={styles.srOnly}>
-              Attendance tracking is unavailable.
-            </span>
           </label>
-        </div>
-        <div className={styles.filterRow}>
-          <details className={styles.filter}>
-            <summary>Filter by tags</summary>
-            <div className={styles.choices}>
-              {taxonomy.isLoading && "Loading tags…"}
-              {taxonomy.error && "Unable to load tags."}
-              {taxonomy.tags.map((tag) => (
-                <label key={tag.id}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(tag.slug)}
-                    onChange={() => toggle(tag.slug)}
-                  />
-                  {tag.name}
-                </label>
-              ))}
-            </div>
-          </details>
-          {selected.map((slug) => (
-            <button
-              key={slug}
-              aria-label={"Remove " + slug}
-              onClick={() => toggle(slug)}
-            >
-              {taxonomy.tags.find((tag) => tag.slug === slug)?.name ?? slug} ×
-            </button>
-          ))}
-          {selected.length > 0 && (
-            <button onClick={() => update({ tags: [] })}>
-              Clear All Filters
-            </button>
-          )}
-          {query && (
-            <button onClick={() => update({ q: "" })}>Clear search</button>
-          )}
-          <span role="status">
-            {!loaded
-              ? "Loading events…"
-              : result.failed
-                ? ""
-                : visible.length +
-                  (visible.length === 1 ? " event" : " events")}
-          </span>
-        </div>
-        {loaded && result.failed ? (
-          <div className={styles.notice} role="alert">
-            Unable to load the event calendar.{" "}
-            <button onClick={() => retry((n) => n + 1)}>Retry</button>
-          </div>
-        ) : (
-          loaded && !visible.length && <p className={styles.notice}>{empty}</p>
         )}
-        <CalendarGrid
-          key={[key, query, ...selected].join("|")}
-          days={period.days}
-          anchor={anchor}
-          today={today}
-          view={view}
-          events={visible}
-          registeredEventIds={registeredEventIds}
-          cancellingEventId={cancellingEventId}
-          followedTagIds={followedTagIds}
-          pendingTagIds={pendingTagIds}
-          onToggleTag={toggleTagFollow}
-          onStartRegistration={(event) => setManualModalEvent(event)}
-          onUnregister={handleUnregister}
-        />
-      </main>
+      </div>
+      <div className={styles.filterRow}>
+        <details className={styles.filter}>
+          <summary>Filter by tags</summary>
+          <div className={styles.choices}>
+            {taxonomy.isLoading && "Loading tags…"}
+            {taxonomy.error && "Unable to load tags."}
+            {taxonomy.tags.map((tag) => (
+              <label key={tag.id}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(tag.slug)}
+                  onChange={() => toggle(tag.slug)}
+                />
+                {tag.name}
+              </label>
+            ))}
+          </div>
+        </details>
+        {selected.map((slug) => (
+          <button
+            key={slug}
+            type="button"
+            aria-label={"Remove " + slug}
+            onClick={() => toggle(slug)}
+          >
+            {taxonomy.tags.find((tag) => tag.slug === slug)?.name ?? slug} ×
+          </button>
+        ))}
+        {selected.length > 0 && (
+          <button type="button" onClick={() => update({ tags: [] })}>
+            Clear filters
+          </button>
+        )}
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              onClearQuery?.();
+              update({ q: "" });
+            }}
+          >
+            Clear search
+          </button>
+        )}
+        {!loaded && <span role="status">Loading events…</span>}
+      </div>
+      {loaded && result.failed ? (
+        <div className={styles.notice} role="alert">
+          Unable to load the event calendar.{" "}
+          <button type="button" onClick={() => retry((n) => n + 1)}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        loaded && !visible.length && <p className={styles.notice}>{empty}</p>
+      )}
+      <CalendarGrid
+        key={[key, query, registeredOnly ? "reg" : "all", ...selected].join(
+          "|",
+        )}
+        days={period.days}
+        anchor={anchor}
+        today={today}
+        view={view}
+        events={visible}
+        registeredEventIds={registeredEventIds}
+        cancellingEventId={cancellingEventId}
+        followedTagIds={followedTagIds}
+        pendingTagIds={pendingTagIds}
+        onToggleTag={toggleTagFollow}
+        onStartRegistration={(event) => setManualModalEvent(event)}
+        onUnregister={handleUnregister}
+      />
       {activeModalEvent && (
         <RegistrationFlowModal
           key={`${activeModalEvent.id}-${isOauthReturnModal ? (oauthReturn?.step ?? "return") : "manual"}`}
@@ -389,20 +426,26 @@ export default function EventCalendar({
           justConnected={
             isOauthReturnModal ? Boolean(oauthReturn?.justConnected) : false
           }
-          onRegistered={() =>
-            setRegisteredEventIds((prev) =>
-              new Set(prev).add(activeModalEvent.id),
-            )
-          }
-          onUnregistered={() =>
-            setRegisteredEventIds((prev) => {
-              const next = new Set(prev);
-              next.delete(activeModalEvent.id);
-              return next;
-            })
-          }
+          onRegistered={() => markRegistered(activeModalEvent.id)}
+          onUnregistered={() => markUnregistered(activeModalEvent.id)}
         />
       )}
+    </>
+  );
+
+  if (embedded) {
+    return <div className={styles.embeddedRoot}>{calendarBody}</div>;
+  }
+
+  return (
+    <div className={styles.page}>
+      <TopNavbar
+        role={role}
+        calendar
+        searchValue={query}
+        onSearchChange={(q) => update({ q }, true)}
+      />
+      <main className={styles.main}>{calendarBody}</main>
       <SiteFooter />
       <SubscriptionToast toast={toast} onDismiss={dismissToast} />
     </div>

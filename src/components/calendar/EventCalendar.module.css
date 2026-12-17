@@ -11,6 +11,17 @@
   margin: 32px auto 9rem;
   flex: 1;
 }
+.embeddedRoot {
+  color: #1f2328;
+  font-size: 14px;
+}
+.embeddedRoot .toolbar h2 {
+  margin: 0 8px 0 0;
+  font-size: clamp(20px, 2vw, 24px);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  font-weight: 700;
+}
 .toolbar,
 .legendRow,
 .controls,
@@ -112,15 +123,36 @@
 }
 .registered {
   font-size: 13px;
-  font-weight: 700;
-  cursor: help;
+  font-weight: 600;
+  color: #1f2328;
+  cursor: pointer;
 }
 .registered input {
+  position: relative;
   appearance: none;
-  width: 42px;
-  height: 23px;
+  width: 38px;
+  height: 22px;
   background: #adb4be;
-  border-radius: 20px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.registered input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 150ms ease;
+}
+.registered input:checked {
+  background: #003f88;
+}
+.registered input:checked::after {
+  transform: translateX(16px);
 }
 .srOnly {
   position: absolute;
@@ -357,17 +389,17 @@
   border-color: #00316b;
 }
 .preview .controls .unregister {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: #b42318;
+  border-color: #b42318;
   color: white;
 }
 .preview .controls .unregister:hover:not(:disabled) {
-  background: #d95134;
-  border-color: #d95134;
+  background: #911c13;
+  border-color: #911c13;
 }
 .preview .controls .unregister:disabled {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: #b42318;
+  border-color: #b42318;
   color: white;
   opacity: 0.65;
 }

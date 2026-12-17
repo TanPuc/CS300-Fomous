@@ -211,9 +211,7 @@ export default function ProfileForm({
             )}
           </div>
           <div className={styles.field}>
-            <label htmlFor="profile-email">
-              Email (from your sign-in, read-only)
-            </label>
+            <label htmlFor="profile-email">Email</label>
             <input id="profile-email" value={email} readOnly />
           </div>
         </div>

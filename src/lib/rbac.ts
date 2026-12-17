@@ -23,9 +23,7 @@ export function hasRole(role: AppRole, minimum: AppRole) {
 
 const links = [
   { href: "/events", label: "Feed", role: "guest" },
-  { href: "/calendar", label: "Calendar", role: "guest" },
   { href: "/subscriptions", label: "Subscriptions", role: "guest" },
-  { href: "/dashboard", label: "My Events", role: "student" },
   { href: "/organizer", label: "Organizer", role: "club_organizer" },
   { href: "/admin", label: "Admin", role: "platform_admin" },
 ] as const satisfies ReadonlyArray<{

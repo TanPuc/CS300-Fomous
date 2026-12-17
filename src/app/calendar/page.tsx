@@ -1,44 +1,50 @@
-import EventCalendar from "@/components/calendar/EventCalendar";
-import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
-import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
-import { listFollowedTagIds } from "@/database/repositories/tag-subscriptions";
-import { getPublicViewer } from "@/lib/current-user";
-import { enforceBrowserSession } from "@/server/authorization";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export const metadata = { title: "Event calendar | Fomous" };
 
-export default async function CalendarPage() {
-  const viewer = await getPublicViewer();
-  enforceBrowserSession(viewer);
-  const isAuthenticated = viewer.status === "active";
-  let hasGoogleCalendarLinked = false;
-  let initialRegisteredEventIds: string[] = [];
-  let initialFollowedTagIds: string[] = [];
+type CalendarPageProps = {
+  searchParams: Promise<{
+    view?: string | string[];
+    date?: string | string[];
+    q?: string | string[];
+    tag?: string | string[];
+    eventId?: string | string[];
+    calendarLinked?: string | string[];
+    calendarError?: string | string[];
+  }>;
+};
 
-  if (viewer.status === "active") {
-    try {
-      const [connection, registeredIds, tagIds] = await Promise.all([
-        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
-        listActiveRegisteredEventIds(viewer.user.id),
-        listFollowedTagIds(viewer.user.id),
-      ]);
-      hasGoogleCalendarLinked = Boolean(connection);
-      initialRegisteredEventIds = registeredIds;
-      initialFollowedTagIds = tagIds;
-    } catch {
-      // Public browsing remains available if account data can't be loaded.
-    }
+export default async function CalendarPage({
+  searchParams,
+}: CalendarPageProps) {
+  const sp = await searchParams;
+  const next = new URLSearchParams();
+  next.set("view", "calendar");
+
+  if (sp.view === "week" || sp.view === "day" || sp.view === "month") {
+    next.set("scale", sp.view);
+  }
+  if (typeof sp.date === "string" && sp.date) next.set("date", sp.date);
+  if (typeof sp.q === "string" && sp.q) next.set("q", sp.q);
+  if (typeof sp.eventId === "string" && sp.eventId) {
+    next.set("eventId", sp.eventId);
+  }
+  if (typeof sp.calendarLinked === "string" && sp.calendarLinked) {
+    next.set("calendarLinked", sp.calendarLinked);
+  }
+  if (typeof sp.calendarError === "string" && sp.calendarError) {
+    next.set("calendarError", sp.calendarError);
+  }
+  const tags = Array.isArray(sp.tag)
+    ? sp.tag
+    : typeof sp.tag === "string"
+      ? [sp.tag]
+      : [];
+  for (const tag of tags) {
+    if (tag) next.append("tag", tag);
   }
 
-  return (
-    <EventCalendar
-      role={viewer.role}
-      isAuthenticated={isAuthenticated}
-      hasGoogleCalendarLinked={hasGoogleCalendarLinked}
-      initialRegisteredEventIds={initialRegisteredEventIds}
-      initialFollowedTagIds={initialFollowedTagIds}
-    />
-  );
+  redirect(`/events?${next.toString()}`);
 }

@@ -564,14 +564,15 @@
 }
 
 .followingButton:hover:not(:disabled) {
-  background: #f4f5f7;
-  border-color: #68717c;
+  background: #fdecea;
+  border-color: #b42318;
+  color: #b42318;
 }
 
 .followButton:focus-visible,
 .followingButton:focus-visible,
 .primaryButton:focus-visible,
-.secondaryFullButton:focus-visible {
+.colorGuideName:focus-visible {
   outline: 3px solid #9bbce0;
   outline-offset: 2px;
 }
@@ -702,6 +703,7 @@
 .quickTagPill {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   min-height: 26px;
   padding: 3px 10px;
   border: 1px solid #d3d7dd;
@@ -719,26 +721,51 @@
   background: #eceef1;
 }
 
-.secondaryFullButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 42px;
-  margin-top: 18px;
-  padding: 9px 14px;
-  border: 1px solid #aeb4bd;
-  border-radius: 8px;
-  background: #fff;
+.colorGuideList {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.colorGuideItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.colorGuideDot {
+  width: 11px;
+  height: 11px;
+  margin-top: 4px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.colorGuideBody {
+  min-width: 0;
+}
+
+.colorGuideName {
   color: #1f2328;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
   text-decoration: none;
 }
 
-.secondaryFullButton:hover {
-  background: #f4f5f7;
-  border-color: #68717c;
+.colorGuideName:hover {
+  color: #003f88;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.colorGuideDesc {
+  margin: 2px 0 0;
+  color: #5b626b;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .sidebarCopy {
