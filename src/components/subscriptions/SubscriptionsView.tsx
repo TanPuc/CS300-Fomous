@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildGuestLoginRedirect,
+  fetchSubscriptionState,
   followTag,
   subscribeClub,
   unfollowTag,
@@ -53,6 +55,7 @@ export default function SubscriptionsView({
   initialCategory = "all",
   initialFilter = "all",
 }: SubscriptionsViewProps) {
+  const router = useRouter();
   const [clubs, setClubs] = useState<ClubDirectoryItemDto[]>(initialClubs);
   const [tags, setTags] = useState<TagDirectoryItemDto[]>(initialTags);
   const [activeTab, setActiveTab] = useState<SubscriptionsTab>(initialTab);
@@ -70,6 +73,8 @@ export default function SubscriptionsView({
     useState<ClubDirectoryItemDto | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const pendingHandledRef = useRef(false);
+  const dirtyClubIdsRef = useRef<Set<string>>(new Set());
+  const dirtyTagIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = (tone: "success" | "error", message: string) => {
     setToast({ id: Date.now(), tone, message });
@@ -82,6 +87,70 @@ export default function SubscriptionsView({
     }, 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // Reconcile against live database state so client router cache cannot show stale follows.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const controller = new AbortController();
+    fetchSubscriptionState(controller.signal)
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const clubSubMap = new Map(
+          data.clubs.map((c) => [c.clubId, c.notifyEmail]),
+        );
+        const tagSubMap = new Map(
+          data.tags.map((t) => [t.tagId, t.notifyEmail]),
+        );
+
+        setClubs((prev) =>
+          prev.map((item) => {
+            if (dirtyClubIdsRef.current.has(item.id)) return item;
+            const liveNotify = clubSubMap.get(item.id);
+            const liveSub = liveNotify !== undefined;
+            if (
+              item.isSubscribed === liveSub &&
+              (!liveSub || item.notifyEmail === liveNotify)
+            ) {
+              return item;
+            }
+            const countDelta =
+              item.isSubscribed === liveSub ? 0 : liveSub ? 1 : -1;
+            return {
+              ...item,
+              isSubscribed: liveSub,
+              notifyEmail: liveNotify ?? true,
+              subscriberCount: Math.max(0, item.subscriberCount + countDelta),
+            };
+          }),
+        );
+
+        setTags((prev) =>
+          prev.map((item) => {
+            if (dirtyTagIdsRef.current.has(item.id)) return item;
+            const liveNotify = tagSubMap.get(item.id);
+            const liveFollow = liveNotify !== undefined;
+            if (
+              item.isFollowed === liveFollow &&
+              (!liveFollow || item.notifyEmail === liveNotify)
+            ) {
+              return item;
+            }
+            const countDelta =
+              item.isFollowed === liveFollow ? 0 : liveFollow ? 1 : -1;
+            return {
+              ...item,
+              isFollowed: liveFollow,
+              notifyEmail: liveNotify ?? true,
+              followerCount: Math.max(0, item.followerCount + countDelta),
+            };
+          }),
+        );
+      })
+      .catch(() => {
+        // Keep SSR state if background refresh is aborted or fails.
+      });
+    return () => controller.abort();
+  }, [isAuthenticated]);
 
   // Complete pending guest subscribe/follow intent on Auth0 return (UC10 Alt 3, UC11 Alt 3).
   useEffect(() => {
@@ -98,6 +167,7 @@ export default function SubscriptionsView({
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
 
     if (pendingClub) {
+      dirtyClubIdsRef.current.add(pendingClub);
       void subscribeClub(pendingClub)
         .then((res) => {
           setClubs((prev) =>
@@ -112,17 +182,19 @@ export default function SubscriptionsView({
                 : club,
             ),
           );
-          showToast("success", "Subscribed to club updates.");
+          showToast("success", "Following club updates.");
+          router.refresh();
         })
         .catch((err) => {
           showToast(
             "error",
-            err instanceof Error ? err.message : "Unable to subscribe to club.",
+            err instanceof Error ? err.message : "Unable to follow club.",
           );
         });
     }
 
     if (pendingTag) {
+      dirtyTagIdsRef.current.add(pendingTag);
       void followTag(pendingTag)
         .then((res) => {
           setTags((prev) =>
@@ -138,6 +210,7 @@ export default function SubscriptionsView({
             ),
           );
           showToast("success", "Tag followed for event updates.");
+          router.refresh();
         })
         .catch((err) => {
           showToast(
@@ -146,7 +219,7 @@ export default function SubscriptionsView({
           );
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, router]);
 
   const switchTab = (nextTab: SubscriptionsTab) => {
     setActiveTab(nextTab);
@@ -215,6 +288,7 @@ export default function SubscriptionsView({
     }
     if (pendingClubIds.has(club.id)) return;
 
+    dirtyClubIdsRef.current.add(club.id);
     setPendingClubIds((prev) => new Set(prev).add(club.id));
     try {
       const res = await subscribeClub(club.id, true);
@@ -230,11 +304,12 @@ export default function SubscriptionsView({
             : item,
         ),
       );
-      showToast("success", `Subscribed to ${club.name}.`);
+      showToast("success", `Following ${club.name}.`);
+      router.refresh();
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Unable to subscribe.",
+        err instanceof Error ? err.message : "Unable to follow club.",
       );
     } finally {
       setPendingClubIds((prev) => {
@@ -250,6 +325,7 @@ export default function SubscriptionsView({
     const club = unsubscribeTarget;
     if (pendingClubIds.has(club.id)) return;
 
+    dirtyClubIdsRef.current.add(club.id);
     setPendingClubIds((prev) => new Set(prev).add(club.id));
     try {
       const res = await unsubscribeClub(club.id);
@@ -266,11 +342,12 @@ export default function SubscriptionsView({
         ),
       );
       setUnsubscribeTarget(null);
-      showToast("success", `Unsubscribed from ${club.name}.`);
+      showToast("success", `Unfollowed ${club.name}.`);
+      router.refresh();
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Unable to unsubscribe.",
+        err instanceof Error ? err.message : "Unable to unfollow club.",
       );
     } finally {
       setPendingClubIds((prev) => {
@@ -286,6 +363,7 @@ export default function SubscriptionsView({
       return;
     }
     const nextValue = !club.notifyEmail;
+    dirtyClubIdsRef.current.add(club.id);
     setPendingClubIds((prev) => new Set(prev).add(club.id));
     setClubs((prev) =>
       prev.map((item) =>
@@ -301,6 +379,7 @@ export default function SubscriptionsView({
           ? `Email alerts enabled for ${club.name}.`
           : `Email alerts paused for ${club.name}.`,
       );
+      router.refresh();
     } catch (err) {
       setClubs((prev) =>
         prev.map((item) =>
@@ -330,6 +409,7 @@ export default function SubscriptionsView({
     if (pendingTagIds.has(tag.id)) return;
 
     const wasFollowed = tag.isFollowed;
+    dirtyTagIdsRef.current.add(tag.id);
     setPendingTagIds((prev) => new Set(prev).add(tag.id));
     setTags((prev) =>
       prev.map((item) =>
@@ -378,6 +458,7 @@ export default function SubscriptionsView({
         );
         showToast("success", `Following ${tag.name} tag.`);
       }
+      router.refresh();
     } catch (err) {
       setTags((prev) =>
         prev.map((item) =>
@@ -408,6 +489,7 @@ export default function SubscriptionsView({
       return;
     }
     const nextValue = !tag.notifyEmail;
+    dirtyTagIdsRef.current.add(tag.id);
     setPendingTagIds((prev) => new Set(prev).add(tag.id));
     setTags((prev) =>
       prev.map((item) =>
@@ -423,6 +505,7 @@ export default function SubscriptionsView({
           ? `Email alerts enabled for ${tag.name}.`
           : `Email alerts paused for ${tag.name}.`,
       );
+      router.refresh();
     } catch (err) {
       setTags((prev) =>
         prev.map((item) =>
@@ -451,34 +534,20 @@ export default function SubscriptionsView({
           <div className={styles.headerTitleRow}>
             <div>
               <h1>Subscriptions &amp; notifications</h1>
-              <p className={styles.subtitle}>
-                Follow HCMUS clubs and event tags to customize your campus
-                updates and email alerts.
-              </p>
             </div>
-            {isAuthenticated && (
-              <div className={styles.headerCounts} aria-label="Subscription totals">
-                <span className={styles.countChip}>
-                  {subscribedClubs.length} clubs
-                </span>
-                <span className={styles.countChip}>
-                  {followedTags.length} tags
-                </span>
-              </div>
-            )}
           </div>
 
           {!isAuthenticated && (
             <div className={styles.guestBanner} role="region" aria-label="Sign in prompt">
               <p>
-                Browse verified HCMUS clubs and tags freely. Sign in with your
-                campus account to save subscriptions and alert settings.
+                Sign in with your campus account to save followed clubs and
+                alert settings.
               </p>
               <Link
                 className={styles.primaryButton}
                 href={loginHref(`/subscriptions?tab=${activeTab}`)}
               >
-                Sign in to subscribe
+                Sign in to follow
               </Link>
             </div>
           )}
@@ -598,10 +667,6 @@ export default function SubscriptionsView({
                   <div className={styles.sectionCard}>
                     <div className={styles.listHeader}>
                       <h2>Club directory</h2>
-                      <span className={styles.listCount}>
-                        {filteredClubs.length}{" "}
-                        {filteredClubs.length === 1 ? "club" : "clubs"}
-                      </span>
                     </div>
                     <ul className={styles.directoryList}>
                       {filteredClubs.map((club) => {
@@ -704,7 +769,7 @@ export default function SubscriptionsView({
                                 >
                                   <PlusIcon size={14} />
                                   <span>
-                                    {isBusy ? "Subscribing..." : "Subscribe"}
+                                    {isBusy ? "Following..." : "Follow"}
                                   </span>
                                 </button>
                               )}
@@ -718,12 +783,12 @@ export default function SubscriptionsView({
                   <div className={styles.emptyCard}>
                     <h2>
                       {clubFilter === "subscribed" && !clubSearch.trim()
-                        ? "No club subscriptions yet"
+                        ? "No followed clubs yet"
                         : "No matching clubs found"}
                     </h2>
                     <p>
                       {clubFilter === "subscribed" && !clubSearch.trim()
-                        ? "Subscribe to student organizations to get notified when they post new events."
+                        ? "Follow student organizations to get notified when they post new events."
                         : "Try a different keyword or reset your category filters."}
                     </p>
                     <button
@@ -772,10 +837,6 @@ export default function SubscriptionsView({
                   <div className={styles.sectionCard}>
                     <div className={styles.listHeader}>
                       <h2>Event taxonomy tags</h2>
-                      <span className={styles.listCount}>
-                        {filteredTags.length}{" "}
-                        {filteredTags.length === 1 ? "tag" : "tags"}
-                      </span>
                     </div>
                     <ul className={styles.directoryList}>
                       {filteredTags.map((tag) => {
@@ -901,7 +962,7 @@ export default function SubscriptionsView({
                 <>
                   <dl className={styles.summaryList}>
                     <div>
-                      <dt>Subscribed clubs</dt>
+                      <dt>Followed clubs</dt>
                       <dd>{subscribedClubs.length}</dd>
                     </div>
                     <div>
@@ -946,7 +1007,14 @@ export default function SubscriptionsView({
                               .filter(Boolean)
                               .join(" ")}
                           >
-                            {tag.name}
+                            {tag.slug !== "drl" && tag.color && (
+                              <span
+                                className={styles.colorSwatch}
+                                style={{ backgroundColor: tag.color }}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{tag.name}</span>
                           </Link>
                         ))}
                       </div>
@@ -955,22 +1023,62 @@ export default function SubscriptionsView({
                 </>
               ) : (
                 <p className={styles.sidebarCopy}>
-                  Sign in with your HCMUS account to track subscribed clubs and
-                  followed tags here.
+                  Sign in with your HCMUS account to track followed clubs and
+                  tags here.
                 </p>
               )}
-
-              <Link href="/events" className={styles.secondaryFullButton}>
-                Browse event feed
-              </Link>
             </section>
+
+            {tags.length > 0 && (
+              <section
+                className={styles.sectionCard}
+                aria-labelledby="tag-color-guide-heading"
+              >
+                <h2
+                  id="tag-color-guide-heading"
+                  className={styles.sidebarTitle}
+                >
+                  Tag color guide
+                </h2>
+                <ul className={styles.colorGuideList}>
+                  {tags.map((tag) => {
+                    const swatchColor =
+                      tag.slug === "drl"
+                        ? "#b45309"
+                        : tag.color || "#5b626b";
+                    return (
+                      <li key={tag.id} className={styles.colorGuideItem}>
+                        <span
+                          className={styles.colorGuideDot}
+                          style={{ backgroundColor: swatchColor }}
+                          aria-hidden="true"
+                        />
+                        <div className={styles.colorGuideBody}>
+                          <Link
+                            href={`/events?tag=${encodeURIComponent(tag.slug)}`}
+                            className={styles.colorGuideName}
+                          >
+                            {tag.name}
+                          </Link>
+                          {tag.description && (
+                            <p className={styles.colorGuideDesc}>
+                              {tag.description}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
             <section className={styles.sectionCard}>
               <h2 className={styles.sidebarTitle}>Email alert preferences</h2>
               <p className={styles.sidebarCopy}>
-                New subscriptions enable email alerts by default. Use the{" "}
+                New follows enable email alerts by default. Use the{" "}
                 <strong>Email alerts</strong> toggle on any followed club or tag
-                to pause updates without unsubscribing.
+                to pause updates without unfollowing.
               </p>
               <p className={styles.sidebarNote}>
                 You can also follow tags directly from any event card or event

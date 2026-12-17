@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
 import { useEventFilters } from "@/hooks/useEventFilters";
 import { useEvents } from "@/hooks/useEvents";
 import { useTagSubscriptions } from "@/hooks/useTagSubscriptions";
 import type { EventSortOption } from "@/lib/events/types";
 import type { AppRole } from "@/lib/rbac";
+import EventCalendar from "../calendar/EventCalendar";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import { SubscriptionToast } from "../subscriptions/SubscriptionToast";
@@ -16,6 +16,7 @@ import styles from "./EventGrid.module.css";
 
 type EventGridProps = {
   role?: AppRole;
+  initialView?: "grid" | "calendar";
   initialSearch?: string;
   initialClub?: string;
   initialTag?: string;
@@ -25,11 +26,12 @@ type EventGridProps = {
   initialFollowedTagIds?: string[];
 };
 
-const PAGE_SIZE = 6;
-const SKELETON_COUNT = 6;
+const PAGE_SIZE = 8;
+const SKELETON_COUNT = 8;
 
 export default function EventGrid({
   role = "guest",
+  initialView = "grid",
   initialSearch = "",
   initialClub = "all",
   initialTag = "all",
@@ -38,6 +40,7 @@ export default function EventGrid({
   initialRegisteredEventIds = [],
   initialFollowedTagIds = [],
 }: EventGridProps) {
+  const [feedView, setFeedView] = useState<"grid" | "calendar">(initialView);
   const [registeredEventIds, setRegisteredEventIds] = useState(
     () => new Set(initialRegisteredEventIds),
   );
@@ -78,6 +81,39 @@ export default function EventGrid({
   const pageCount = Math.max(1, meta.totalPages);
   const currentPage = Math.min(meta.page || page, pageCount);
 
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const params = new URLSearchParams(window.location.search);
+      setFeedView(params.get("view") === "calendar" ? "calendar" : "grid");
+    };
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, []);
+
+  const switchFeedView = (nextView: "grid" | "calendar") => {
+    setFeedView(nextView);
+    const params = new URLSearchParams(window.location.search);
+    if (nextView === "calendar") {
+      params.set("view", "calendar");
+      if (!params.get("scale")) params.set("scale", "month");
+      if (search.trim()) params.set("q", search.trim());
+      else params.delete("q");
+      if (tag && tag !== "all" && !params.getAll("tag").includes(tag)) {
+        params.delete("tag");
+        params.append("tag", tag);
+      }
+    } else {
+      params.delete("view");
+      params.delete("scale");
+      params.delete("date");
+      if (search.trim()) params.set("q", search.trim());
+      else params.delete("q");
+    }
+    const qs = params.toString();
+    window.history.replaceState(null, "", qs ? `/events?${qs}` : "/events");
+    window.dispatchEvent(new Event("calendar-location"));
+  };
+
   const clearFilters = () => {
     setSearch("");
     setPeriod("upcoming");
@@ -102,6 +138,14 @@ export default function EventGrid({
         onSearchChange={(value) => {
           setSearch(value);
           setPage(1);
+          if (feedView === "calendar") {
+            const params = new URLSearchParams(window.location.search);
+            if (value) params.set("q", value);
+            else params.delete("q");
+            const qs = params.toString();
+            window.history.replaceState(null, "", qs ? `/events?${qs}` : "/events");
+            window.dispatchEvent(new Event("calendar-location"));
+          }
         }}
       />
 
@@ -109,112 +153,165 @@ export default function EventGrid({
         <div className={styles.toolbar}>
           <div className={styles.headingGroup}>
             <h1>Discover events</h1>
-            <p>Every club event, seminar and workshop at HCMUS in one feed.</p>
           </div>
 
           <div className={styles.toolbarControls}>
-            <div className={styles.viewSwitch} aria-label="Event view">
-              <span className={styles.viewActive} aria-current="page">
-                Grid
-              </span>
-              <Link className={styles.viewLink} href="/calendar">
-                Calendar
-              </Link>
-            </div>
-            <label className={styles.sortControl}>
-              <span>Sort</span>
-              <select
-                value={sortOrder}
-                onChange={(event) => {
-                  setSortOrder(event.currentTarget.value as EventSortOption);
-                  setPage(1);
-                }}
-                aria-label="Sort events"
+            <div
+              className={styles.viewSwitch}
+              role="group"
+              aria-label="Event view"
+            >
+              <button
+                type="button"
+                className={
+                  feedView === "grid" ? styles.viewActive : styles.viewLink
+                }
+                aria-pressed={feedView === "grid"}
+                onClick={() => switchFeedView("grid")}
               >
-                <option value="soonest">Soonest</option>
-                <option value="latest">Latest</option>
-                <option value="title">Title</option>
-              </select>
-            </label>
+                Grid
+              </button>
+              <button
+                type="button"
+                className={
+                  feedView === "calendar" ? styles.viewActive : styles.viewLink
+                }
+                aria-pressed={feedView === "calendar"}
+                onClick={() => switchFeedView("calendar")}
+              >
+                Calendar
+              </button>
+            </div>
           </div>
         </div>
 
-        <EventFilters
-          tags={tags}
-          clubs={clubs}
-          tag={tag}
-          dateWindow={dateWindow}
-          period={period}
-          club={club}
-          drlOnly={drlOnly}
-          isLoadingOptions={isLoadingFilterOptions}
-          onTagChange={(value) => {
-            setTag(value);
-            setPage(1);
-          }}
-          onDateWindowChange={(value) => {
-            setDateWindow(value);
-            setPage(1);
-          }}
-          onPeriodChange={changePeriod}
-          onClubChange={(value) => {
-            setClub(value);
-            setPage(1);
-          }}
-          onDrlChange={() => {
-            setDrlOnly((current) => !current);
-            setPage(1);
-          }}
-          onClear={clearFilters}
-        />
+        {feedView === "calendar" ? (
+          <Suspense
+            fallback={
+              <p className="py-8 text-sm text-[#5b626b]">Loading calendar…</p>
+            }
+          >
+            <EventCalendar
+              embedded
+              role={role}
+              externalQuery={search}
+              onClearQuery={() => setSearch("")}
+              isAuthenticated={isAuthenticated}
+              hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+              initialRegisteredEventIds={initialRegisteredEventIds}
+              initialFollowedTagIds={initialFollowedTagIds}
+              externalRegisteredEventIds={registeredEventIds}
+              onRegisteredEvent={(eventId) =>
+                setRegisteredEventIds((prev) => new Set(prev).add(eventId))
+              }
+              onUnregisteredEvent={(eventId) =>
+                setRegisteredEventIds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(eventId);
+                  return next;
+                })
+              }
+              externalFollowedTagIds={followedTagIds}
+              externalPendingTagIds={pendingTagIds}
+              onExternalToggleTag={toggleTagFollow}
+            />
+          </Suspense>
+        ) : (
+          <>
+            <EventFilters
+              tags={tags}
+              clubs={clubs}
+              tag={tag}
+              dateWindow={dateWindow}
+              period={period}
+              club={club}
+              drlOnly={drlOnly}
+              isLoadingOptions={isLoadingFilterOptions}
+              onTagChange={(value) => {
+                setTag(value);
+                setPage(1);
+              }}
+              onDateWindowChange={(value) => {
+                setDateWindow(value);
+                setPage(1);
+              }}
+              onPeriodChange={changePeriod}
+              onClubChange={(value) => {
+                setClub(value);
+                setPage(1);
+              }}
+              onDrlChange={() => {
+                setDrlOnly((current) => !current);
+                setPage(1);
+              }}
+              onClear={clearFilters}
+            />
 
-        <div
-          className={styles.statusTabs}
-          role="tablist"
-          aria-label="Event time period"
-        >
-          <button
-            className={
-              period === "upcoming" ? styles.statusTabActive : styles.statusTab
-            }
-            type="button"
-            role="tab"
-            aria-selected={period === "upcoming"}
-            onClick={() => changePeriod("upcoming")}
-          >
-            Upcoming
-          </button>
-          <button
-            className={
-              period === "happening_now"
-                ? styles.statusTabActive
-                : styles.statusTab
-            }
-            type="button"
-            role="tab"
-            aria-selected={period === "happening_now"}
-            onClick={() => changePeriod("happening_now")}
-          >
-            <span className={styles.liveDot} aria-hidden="true" />
-            Happening Now
-          </button>
-          <button
-            className={
-              period === "archived" ? styles.statusTabActive : styles.statusTab
-            }
-            type="button"
-            role="tab"
-            aria-selected={period === "archived"}
-            onClick={() => changePeriod("archived")}
-          >
-            Past
-          </button>
-          <span className={styles.resultCount} aria-live="polite">
-            {isLoading
-              ? "Loading events..."
-              : `${meta.total} ${meta.total === 1 ? "event" : "events"}`}
-          </span>
-        </div>
+            <div
+              className={styles.statusTabs}
+              role="tablist"
+              aria-label="Event time period"
+            >
+              <button
+                className={
+                  period === "upcoming"
+                    ? styles.statusTabActive
+                    : styles.statusTab
+                }
+                type="button"
+                role="tab"
+                aria-selected={period === "upcoming"}
+                onClick={() => changePeriod("upcoming")}
+              >
+                Upcoming
+              </button>
+              <button
+                className={
+                  period === "happening_now"
+                    ? styles.statusTabActive
+                    : styles.statusTab
+                }
+                type="button"
+                role="tab"
+                aria-selected={period === "happening_now"}
+                onClick={() => changePeriod("happening_now")}
+              >
+                <span className={styles.liveDot} aria-hidden="true" />
+                Happening Now
+              </button>
+              <button
+                className={
+                  period === "archived"
+                    ? styles.statusTabActive
+                    : styles.statusTab
+                }
+                type="button"
+                role="tab"
+                aria-selected={period === "archived"}
+                onClick={() => changePeriod("archived")}
+              >
+                Past
+              </button>
+              <div className={styles.sortWrap}>
+                <label className={styles.sortControl}>
+                  <span>Sort</span>
+                  <select
+                    value={sortOrder}
+                    onChange={(event) => {
+                      setSortOrder(
+                        event.currentTarget.value as EventSortOption,
+                      );
+                      setPage(1);
+                    }}
+                    aria-label="Sort events"
+                  >
+                    <option value="soonest">Soonest</option>
+                    <option value="latest">Latest</option>
+                    <option value="title">Title</option>
+                  </select>
+                </label>
+              </div>
+            </div>
 
         {isLoading ? (
           <div
@@ -320,6 +417,8 @@ export default function EventGrid({
               ›
             </button>
           </nav>
+        )}
+          </>
         )}
       </main>
 

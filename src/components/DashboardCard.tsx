@@ -22,9 +22,9 @@ export default function DashboardCard({ name, email }: DashboardCardProps) {
 
         <a
           href="/auth/logout"
-          className="mt-6 flex h-10 w-full items-center justify-center rounded-md border border-black/15 px-4 text-sm font-medium transition-colors hover:bg-black/[.04] dark:border-white/20 dark:hover:bg-white/[.06]"
+          className="mt-6 flex h-10 w-full items-center justify-center rounded-md bg-[#b42318] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#911c13]"
         >
-          Log out
+          Sign out
         </a>
       </div>
     </main>

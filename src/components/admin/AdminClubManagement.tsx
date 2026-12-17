@@ -213,10 +213,10 @@ export default function AdminClubManagement({
         <div className="flex flex-wrap gap-2">
           {(
             [
-              ["all", `All (${fetchState.counts.total})`],
-              ["pending", `Pending (${fetchState.counts.pending})`],
-              ["verified", `Verified (${fetchState.counts.verified})`],
-              ["suspended", `Suspended (${fetchState.counts.suspended})`],
+              ["all", "All"],
+              ["pending", "Pending"],
+              ["verified", "Verified"],
+              ["suspended", "Suspended"],
             ] as const
           ).map(([val, label]) => (
             <button
@@ -440,8 +440,7 @@ export default function AdminClubManagement({
 
           <div className={styles.pagination}>
             <span>
-              Page {page} of {Math.max(fetchState.totalPages, 1)} (
-              {fetchState.total} clubs)
+              Page {page} of {Math.max(fetchState.totalPages, 1)}
             </span>
             <div className={styles.paginationActions}>
               <button

@@ -68,7 +68,6 @@ export default function OrganizerDashboard() {
   const events = fetchState.events;
   const clubs = fetchState.clubs;
   const adminNotices = fetchState.adminNotices;
-  const total = fetchState.total;
   const totalPages = fetchState.totalPages;
   const errorMessage = fetchState.error;
   const [actionError, setActionError] = useState<string | null>(null);
@@ -271,16 +270,12 @@ export default function OrganizerDashboard() {
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Organizer Hub</h1>
-          <p className={styles.subtitle}>
-            Manage club events, student member rosters, club profiles, and
-            event announcements.
-          </p>
         </div>
 
         <div className={styles.headerActions}>
           <button
             type="button"
-            className={styles.button}
+            className={`${styles.button} ${styles.primaryButton}`}
             onClick={() => setProposeClubOpen(true)}
           >
             + Propose Club
@@ -313,7 +308,7 @@ export default function OrganizerDashboard() {
           className={`${styles.tab} ${activeSection === "clubs" ? styles.tabActive : ""}`}
           onClick={() => updateParams({ section: "clubs" })}
         >
-          My Clubs ({clubs.length})
+          My Clubs
         </button>
       </div>
 
@@ -569,7 +564,7 @@ export default function OrganizerDashboard() {
                         <div className="flex flex-wrap gap-1.5">
                           <Link
                             href={`/organizer/events/${ev.id}`}
-                            className={`${styles.button} ${styles.smallButton}`}
+                            className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}
                           >
                             Manage
                           </Link>
@@ -593,7 +588,7 @@ export default function OrganizerDashboard() {
                           {ev.publicationStatus === "published" && (
                             <button
                               type="button"
-                              className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                              className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                               onClick={() => {
                                 setDialogError(null);
                                 setCancelTarget(ev);
@@ -604,7 +599,7 @@ export default function OrganizerDashboard() {
                           )}
                           <button
                             type="button"
-                            className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                            className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                             onClick={() => {
                               setDialogError(null);
                               setDeleteTarget(ev);
@@ -639,7 +634,7 @@ export default function OrganizerDashboard() {
                   <div className="flex flex-wrap gap-1.5">
                     <Link
                       href={`/organizer/events/${ev.id}`}
-                      className={`${styles.button} ${styles.smallButton}`}
+                      className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}
                     >
                       Manage
                     </Link>
@@ -662,7 +657,7 @@ export default function OrganizerDashboard() {
                     )}
                     <button
                       type="button"
-                      className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                      className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                       onClick={() => {
                         setDialogError(null);
                         setDeleteTarget(ev);
@@ -677,7 +672,7 @@ export default function OrganizerDashboard() {
 
             <div className={styles.pagination}>
               <span>
-                Page {pageParam} of {Math.max(totalPages, 1)} ({total} events)
+                Page {pageParam} of {Math.max(totalPages, 1)}
               </span>
               <div className="flex gap-2">
                 <button

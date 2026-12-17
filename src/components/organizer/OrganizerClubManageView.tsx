@@ -47,7 +47,6 @@ export default function OrganizerClubManageView({
   const [debouncedMemberSearch, setDebouncedMemberSearch] = useState("");
   const [memberPage, setMemberPage] = useState(1);
   const [members, setMembers] = useState<ClubMemberDto[]>([]);
-  const [memberTotal, setMemberTotal] = useState(0);
   const [memberTotalPages, setMemberTotalPages] = useState(1);
   const [loadedMembersKey, setLoadedMembersKey] = useState("");
   const [rosterTick, setRosterTick] = useState(0);
@@ -168,7 +167,6 @@ export default function OrganizerClubManageView({
       .then((body) => {
         if (controller.signal.aborted) return;
         setMembers(body.data ?? []);
-        setMemberTotal(body.meta?.total ?? 0);
         setMemberTotalPages(body.meta?.totalPages ?? 1);
         setLoadedMembersKey(membersRequestKey);
       })
@@ -616,7 +614,7 @@ export default function OrganizerClubManageView({
           className={`${styles.tab} ${activeTab === "members" ? styles.tabActive : ""}`}
           onClick={() => setTab("members")}
         >
-          Members Roster ({club.memberCount + club.organizerCount})
+          Members Roster
         </button>
         <button
           type="button"
@@ -797,7 +795,7 @@ export default function OrganizerClubManageView({
                               </button>
                               <button
                                 type="button"
-                                className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                                className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                                 disabled={isSuspended}
                                 onClick={() => {
                                   setMemberModalError(null);
@@ -861,7 +859,7 @@ export default function OrganizerClubManageView({
                         </button>
                         <button
                           type="button"
-                          className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                          className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                           disabled={isSuspended}
                           onClick={() => {
                             setMemberModalError(null);
@@ -878,8 +876,7 @@ export default function OrganizerClubManageView({
 
               <div className={styles.pagination}>
                 <span>
-                  Page {memberPage} of {Math.max(memberTotalPages, 1)} (
-                  {memberTotal} entries)
+                  Page {memberPage} of {Math.max(memberTotalPages, 1)}
                 </span>
                 <div className="flex gap-2">
                   <button

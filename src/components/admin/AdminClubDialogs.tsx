@@ -490,7 +490,7 @@ export function ClubFormDialog({
           <div className="grid gap-2 rounded-lg border border-[#d8dce2] bg-[#f8fafc] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-xs uppercase tracking-wide text-[#404852]">
-                Club Organizers ({organizers.length})
+                Club Organizers
               </strong>
               <label className="flex items-center gap-2 text-xs font-semibold text-[#404852] cursor-pointer">
                 <input
