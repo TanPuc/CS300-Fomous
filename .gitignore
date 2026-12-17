@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/tests/cypress/artifacts/
 
 # next.js
 /.next/
@@ -45,3 +46,11 @@ next-env.d.ts
 # local env files
 docker-compose.yml
 .agents/
+docs/artifacts/
+pipeline/data/
+pipeline/.venv/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class

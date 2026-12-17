@@ -177,3 +177,80 @@ export async function hardDeleteCalendarConnection(
     .returning(publicConnectionColumns);
   return deleted ?? null;
 }
+
+export async function findCalendarConnectionByUserAndProvider(
+  userId: string,
+  provider: CalendarProvider,
+  options: { includeRevoked?: boolean } = {},
+): Promise<PublicCalendarConnection | null> {
+  const conditions: SQL[] = [
+    eq(calendarConnections.userId, userId),
+    eq(calendarConnections.provider, provider),
+  ];
+  if (!options.includeRevoked) {
+    conditions.push(isNull(calendarConnections.revokedAt));
+  }
+  const [connection] = await db
+    .select(publicConnectionColumns)
+    .from(calendarConnections)
+    .where(and(...conditions))
+    .limit(1);
+  return connection ?? null;
+}
+
+export async function findCalendarConnectionCredentialsByUserAndProvider(
+  userId: string,
+  provider: CalendarProvider,
+  options: { includeRevoked?: boolean } = {},
+): Promise<CalendarConnectionCredentials | null> {
+  const conditions: SQL[] = [
+    eq(calendarConnections.userId, userId),
+    eq(calendarConnections.provider, provider),
+  ];
+  if (!options.includeRevoked) {
+    conditions.push(isNull(calendarConnections.revokedAt));
+  }
+  const [connection] = await db
+    .select({
+      id: calendarConnections.id,
+      userId: calendarConnections.userId,
+      accessToken: calendarConnections.accessToken,
+      refreshToken: calendarConnections.refreshToken,
+      syncToken: calendarConnections.syncToken,
+      tokenExpiresAt: calendarConnections.tokenExpiresAt,
+    })
+    .from(calendarConnections)
+    .where(and(...conditions))
+    .limit(1);
+  return connection ?? null;
+}
+
+export async function upsertCalendarConnection(
+  input: CreateCalendarConnectionInput,
+): Promise<PublicCalendarConnection> {
+  const provider = input.provider ?? "google";
+  const [existing] = await db
+    .select({ id: calendarConnections.id })
+    .from(calendarConnections)
+    .where(
+      and(
+        eq(calendarConnections.userId, input.userId),
+        eq(calendarConnections.provider, provider),
+      ),
+    )
+    .limit(1);
+
+  if (existing) {
+    const [updated] = await db
+      .update(calendarConnections)
+      .set({
+        ...input,
+        revokedAt: null,
+      })
+      .where(eq(calendarConnections.id, existing.id))
+      .returning(publicConnectionColumns);
+    return updated;
+  }
+
+  return createCalendarConnection(input);
+}

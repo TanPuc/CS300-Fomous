@@ -1,37 +1,94 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import EventDetails from "@/components/events/EventDetails";
-import { demoEvents, getDemoEvent } from "@/lib/demo-events";
+import { getPublicViewer } from "@/lib/current-user";
+import { enforceBrowserSession } from "@/server/authorization";
+import { findCalendarConnectionByUserAndProvider } from "@/database/repositories/calendar-connections";
+import { listActiveRegisteredEventIds } from "@/database/repositories/event-registrations";
+import { findSubscription } from "@/database/repositories/subscriptions";
+import { listFollowedTagIds } from "@/database/repositories/tag-subscriptions";
+import { EventService } from "@/server/event/eventService";
+import EventDetailLoading from "./loading";
+
+export const instant = false;
 
 type EventPageProps = {
   params: Promise<{ slug: string }>;
 };
 
-export function generateStaticParams() {
-  return demoEvents.map((event) => ({ slug: event.slug }));
-}
-
-export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: EventPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const event = getDemoEvent(slug);
+  const event = await EventService.getPublicEventByIdOrSlug(slug).catch(
+    () => null,
+  );
 
   return {
-    title: event ? event.title + " | Fomous" : "Event not found | Fomous",
+    title: event ? `${event.title} | Fomous` : "Event not found | Fomous",
     description: event
-      ? event.title + " event details for the HCMUS campus."
+      ? event.description?.slice(0, 160) ||
+        `${event.title} event details for the HCMUS campus.`
       : "The requested event could not be found.",
   };
 }
 
-export default async function EventPage({ params }: EventPageProps) {
+async function EventDetailLoader({ params }: EventPageProps) {
   const { slug } = await params;
-  const event = getDemoEvent(slug);
+  const event = await EventService.getPublicEventByIdOrSlug(slug);
 
-  if (!event) notFound();
+  if (!event) {
+    notFound();
+  }
 
-  const relatedEvents = demoEvents
-    .filter((item) => item.slug !== event.slug && item.category === event.category)
-    .slice(0, 3);
+  const viewer = await getPublicViewer();
+  enforceBrowserSession(viewer);
+  const isAuthenticated = viewer.status === "active";
+  let hasGoogleCalendarLinked = false;
+  let registeredEventIds: string[] = [];
+  let followedTagIds: string[] = [];
+  let initialIsSubscribedToClub = false;
 
-  return <EventDetails event={event} relatedEvents={relatedEvents} />;
+  if (viewer.status === "active") {
+    try {
+      const [connection, registeredIds, tagIds, clubSub] = await Promise.all([
+        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
+        listActiveRegisteredEventIds(viewer.user.id),
+        listFollowedTagIds(viewer.user.id),
+        event.club
+          ? findSubscription(viewer.user.id, event.club.id)
+          : Promise.resolve(null),
+      ]);
+      hasGoogleCalendarLinked = Boolean(connection);
+      registeredEventIds = registeredIds;
+      followedTagIds = tagIds;
+      initialIsSubscribedToClub = Boolean(clubSub);
+    } catch {
+      // Public browsing remains available if account data can't be loaded.
+    }
+  }
+
+  const initialIsRegistered = registeredEventIds.includes(event.id);
+
+  return (
+    <EventDetails
+      event={event}
+      role={viewer.role}
+      isAuthenticated={isAuthenticated}
+      hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+      initialIsRegistered={initialIsRegistered}
+      registeredEventIds={registeredEventIds}
+      initialFollowedTagIds={followedTagIds}
+      initialIsSubscribedToClub={initialIsSubscribedToClub}
+    />
+  );
+}
+
+export default function EventPage({ params }: EventPageProps) {
+  return (
+    <Suspense fallback={<EventDetailLoading />}>
+      <EventDetailLoader params={params} />
+    </Suspense>
+  );
 }

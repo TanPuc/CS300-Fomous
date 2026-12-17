@@ -16,6 +16,7 @@ import {
   createFeedFetchRun,
   createSubscription,
   createTag,
+  createTagSubscription,
   createUser,
   deactivateFeedFetchCheckpoint,
   deactivateTag,
@@ -34,6 +35,7 @@ import {
   findFeedFetchRunById,
   findSubscription,
   findTagBySlug,
+  findTagSubscription,
   findUserByEmail,
   findUserById,
   getEventLifecycleStatus,
@@ -48,9 +50,11 @@ import {
   hardDeleteFeedFetchRun,
   hardDeleteSubscription,
   hardDeleteTag,
+  hardDeleteTagSubscription,
   hardDeleteUser,
   listCalendarConnections,
   listCalendarEventLinks,
+  listClubCategories,
   listClubMemberships,
   listClubs,
   listEventResources,
@@ -58,7 +62,10 @@ import {
   listEvents,
   listFeedFetchCheckpoints,
   listFeedFetchRuns,
+  listFollowedTagIds,
+  listSubscribedClubIds,
   listSubscriptions,
+  listTagSubscriptions,
   listTags,
   listUsers,
   publishEvent,
@@ -74,8 +81,10 @@ import {
   updateFeedFetchCheckpoint,
   updateSubscription,
   updateTag,
+  updateTagSubscription,
   updateUser,
   upsertSubscription,
+  upsertTagSubscription,
   verifyClub,
   verifyUserPassword,
 } from "../repositories";
@@ -143,6 +152,7 @@ describe("repository CRUD", () => {
     const verified = await createVerifiedClub(admin.id, admin.id, {
       slug: "verified-club",
       name: "Verified Club",
+      category: "Technology",
       feedSource: "https://example.com/feed",
     });
     const pending = await createClub({
@@ -154,7 +164,12 @@ describe("repository CRUD", () => {
     expect(await findClubBySlug("verified-club")).toMatchObject({
       id: verified.id,
       status: "verified",
+      category: "Technology",
     });
+    expect(await listClubCategories()).toEqual(["Technology"]);
+    expect((await listClubs({ category: "Technology" })).items.map((c) => c.id)).toEqual([
+      verified.id,
+    ]);
     const pendingOnly = await listClubs({ status: "pending" });
     expect(pendingOnly.items.map((club) => club.id)).toEqual([pending.id]);
 
@@ -275,7 +290,7 @@ describe("repository CRUD", () => {
       createdBy: organizer.id,
     });
     await createEventTag({ eventId: upcoming.id, tagId: tag.id });
-    expect((await listEvents({ tagId: tag.id })).items).toHaveLength(1);
+    expect((await listEvents({ tagIds: [tag.id] })).items).toHaveLength(1);
 
     const page = await listEvents({ page: 2, limit: 2, sortBy: "startAt" });
     expect(page).toMatchObject({ total: 4, page: 2, limit: 2, totalPages: 2 });
@@ -393,7 +408,46 @@ describe("repository CRUD", () => {
       (await updateSubscription(student.id, club.id, { notifyEmail: true }))
         ?.notifyEmail,
     ).toBe(true);
+    expect(await listSubscribedClubIds(student.id)).toEqual([club.id]);
     expect(await hardDeleteSubscription(student.id, club.id)).toMatchObject({
+      userId: student.id,
+    });
+  });
+
+  it("supports tag subscriptions as upserts", async () => {
+    const student = await createStudent();
+    const admin = await createAdmin();
+    const tag = await createTag({
+      name: "Workshops",
+      slug: "workshops",
+      createdBy: admin.id,
+    });
+
+    const created = await createTagSubscription({
+      userId: student.id,
+      tagId: tag.id,
+    });
+    expect(created.notifyEmail).toBe(true);
+
+    const upserted = await upsertTagSubscription({
+      userId: student.id,
+      tagId: tag.id,
+      notifyEmail: false,
+    });
+    expect(upserted.notifyEmail).toBe(false);
+    expect(await findTagSubscription(student.id, tag.id)).toMatchObject({
+      notifyEmail: false,
+    });
+    expect(
+      (await listTagSubscriptions({ notifyEmail: false })).items,
+    ).toHaveLength(1);
+    expect(await listFollowedTagIds(student.id)).toEqual([tag.id]);
+
+    expect(
+      (await updateTagSubscription(student.id, tag.id, { notifyEmail: true }))
+        ?.notifyEmail,
+    ).toBe(true);
+    expect(await hardDeleteTagSubscription(student.id, tag.id)).toMatchObject({
       userId: student.id,
     });
   });

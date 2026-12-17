@@ -1,5 +1,8 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { defineConfig } from "vitest/config";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 process.env.DATABASE_URL ??=
   "postgresql://fomous:fomous@localhost:5433/fomous";

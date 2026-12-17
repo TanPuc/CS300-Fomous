@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
     agentUpgrade: "security",
+    authInterrupts: true,
   },
   cacheComponents: true,
   partialPrefetching: true,

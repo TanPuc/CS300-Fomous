@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { db } from "../client";
 import {
   eventTags,
@@ -22,11 +22,19 @@ export interface EventTagListFilters {
   tagId?: string;
 }
 
+export interface MultiTagListFilters {
+  tagIds?: string[]
+}
+
 export type EventTagSortKey = "taggedAt";
 
 export type EventTagListInput = PaginationInput &
   SortInput<EventTagSortKey> &
   EventTagListFilters;
+
+export type EventMultiTagListInput = PaginationInput &
+  SortInput<EventTagSortKey> &
+  MultiTagListFilters;
 
 const sortColumns = {
   taggedAt: eventTags.taggedAt,
@@ -90,6 +98,33 @@ export async function listEventTags(
   ]);
 
   return buildPaginated(items, totalRow?.value ?? 0, page, limit);
+}
+
+export async function listEventbyMultiTags(
+  input: EventMultiTagListInput
+): Promise<Paginated<EventTag>>
+{
+  const { page, limit, offset } = normalizePagination(input)
+  
+  const tags = input.tagIds
+
+  const where = tags? inArray(eventTags.tagId, tags) : undefined
+  const sortColumn =
+    sortColumns[input.sortBy as EventTagSortKey] ?? sortColumns.taggedAt;
+  const order = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
+
+  const [items, [totalRow]] = await Promise.all([
+    db.
+      select().
+      from(eventTags).
+      where(where).
+      orderBy(order).
+      limit(limit).
+      offset(offset),
+    db.select({ value: count() }).from(eventTags).where(where), 
+  ])
+
+  return buildPaginated(items, totalRow?.value ?? 0, page, limit)
 }
 
 export async function updateEventTag(

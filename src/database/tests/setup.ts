@@ -1,15 +1,24 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { afterAll, beforeEach } from "vitest";
 import { closeDb, getPool } from "../client";
 
+dotenv.config({ path: ".env.local" });
+dotenv.config();
+
 const TABLES = [
+  "admin_audit_logs",
   "calendar_event_links",
   "calendar_connections",
+  "event_registrations",
   "event_resources",
   "event_tags",
   "events",
   "club_memberships",
   "user_club_subscriptions",
+  "user_tag_subscriptions",
+  "feed_fetch_errors",
+  "feed_extracted_events",
+  "feed_posts",
   "feed_fetch_runs",
   "feed_fetch_checkpoints",
   "tags",

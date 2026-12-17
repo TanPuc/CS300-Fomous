@@ -1,0 +1,41 @@
+====ListEvent:
+--Input:
+EventListInput:
+- PaginationInput
+    - page?: number
+    - limit?: number
+- SortInput<EventSortKey>:
+    - sortBy? : EventSortKey = "startAt" | "endAt" | "createdAt" | "updatedAt" | "title"
+    - sortOrder? : SortOrder = "asc" | "desc"
+- EventListFilters
+    - search?: string
+    - club_id?: string
+    - createdBy?: string
+    - publicationStatus?: Event["publicationStatus]
+    - lifecycle? : EventLifecycleFilter = | "upcoming"|"happening_now"| "archived"
+    - tagID?: string
+    - startsAfter?: Date
+    - startsBefore?: Date
+    - includeDeleted? : boolean
+
+--output:
+Promise<Paginated<Event>>
+- Paginated<T>
+    - items: T[]
+    - total: number
+    - page: number
+    - limit: number 
+    - totalPages: number
+-Event
+    - startAt: Date
+    - endAt: Date
+    - createdAt: Date
+    - updatedAt: Date
+    - title: string
+    - id: string
+    - slug: string
+    - description: string|null
+    - bannerUrl: string|null
+    - createdBy: string
+    - deletedAt: Date|Null
+    - clubID: string|null

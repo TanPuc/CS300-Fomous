@@ -32,6 +32,7 @@ export type UpdateClubInput = ClubUpdate;
 
 export interface ClubListFilters {
   search?: string;
+  category?: string;
   status?: ClubStatus;
   createdBy?: string;
   verifiedBy?: string;
@@ -108,6 +109,9 @@ export async function listClubs(
       ) as SQL,
     );
   }
+  if (input.category) {
+    conditions.push(eq(clubs.category, input.category));
+  }
   if (input.status) {
     conditions.push(eq(clubs.status, input.status));
   }
@@ -167,11 +171,47 @@ export async function verifyClub(
     status: "verified",
     verifiedBy,
     verifiedAt: new Date(),
+    statusReason: null,
+    suspendedBy: null,
+    suspendedAt: null,
   });
 }
 
-export async function suspendClub(id: string): Promise<Club | null> {
-  return updateClub(id, { status: "suspended" });
+export async function suspendClub(
+  id: string,
+  suspendedBy?: string | null,
+  reason?: string | null,
+): Promise<Club | null> {
+  return updateClub(id, {
+    status: "suspended",
+    suspendedBy: suspendedBy ?? null,
+    suspendedAt: new Date(),
+    statusReason: reason?.trim() || null,
+  });
+}
+
+export async function countClubsByStatus(): Promise<{
+  total: number;
+  pending: number;
+  verified: number;
+  suspended: number;
+}> {
+  const rows = await db
+    .select({
+      status: clubs.status,
+      value: count(),
+    })
+    .from(clubs)
+    .where(isNull(clubs.deletedAt))
+    .groupBy(clubs.status);
+
+  const counts = { total: 0, pending: 0, verified: 0, suspended: 0 };
+  for (const row of rows) {
+    const val = Number(row.value);
+    counts[row.status] = val;
+    counts.total += val;
+  }
+  return counts;
 }
 
 export async function softDeleteClub(id: string): Promise<Club | null> {
@@ -181,6 +221,24 @@ export async function softDeleteClub(id: string): Promise<Club | null> {
     .where(and(eq(clubs.id, id), isNull(clubs.deletedAt)))
     .returning();
   return deleted ?? findClubById(id, { includeDeleted: true });
+}
+
+export async function listClubCategories(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ category: clubs.category })
+    .from(clubs)
+    .where(
+      and(
+        eq(clubs.status, "verified"),
+        isNull(clubs.deletedAt),
+        isNotNull(clubs.category),
+      ),
+    )
+    .orderBy(asc(clubs.category));
+
+  return rows
+    .map((row) => row.category)
+    .filter((category): category is string => Boolean(category));
 }
 
 export async function hardDeleteClub(id: string): Promise<Club | null> {

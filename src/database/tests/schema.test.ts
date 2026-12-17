@@ -8,8 +8,11 @@ import {
   createEvent,
   createEventResource,
   createEventTag,
+  createFeedExtractedEvent,
+  createFeedFetchError,
   createFeedFetchRun,
   createTag,
+  upsertFeedPost,
   hardDeleteClub,
   hardDeleteEvent,
   hardDeleteTag,
@@ -17,6 +20,7 @@ import {
   publishEvent,
   softDeleteClub,
   softDeleteEvent,
+  suspendClub,
   updateClubMembership,
   updateEvent,
   updateFeedFetchRun,
@@ -49,17 +53,29 @@ describe("migrations and schema", () => {
        order by table_name`,
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      "admin_audit_logs",
       "calendar_connections",
       "calendar_event_links",
+      "club_announcements",
+      "club_audit_logs",
       "club_memberships",
       "clubs",
+      "email_deliveries",
+      "event_audit_logs",
+      "event_registrations",
       "event_resources",
       "event_tags",
       "events",
+      "feed_extracted_events",
       "feed_fetch_checkpoints",
+      "feed_fetch_errors",
       "feed_fetch_runs",
+      "feed_posts",
+      "media_assets",
+      "notifications",
       "tags",
       "user_club_subscriptions",
+      "user_tag_subscriptions",
       "users",
     ]);
 
@@ -69,13 +85,21 @@ describe("migrations and schema", () => {
        order by typname`,
     );
     expect(enums.rows.map((row) => row.typname)).toEqual([
+      "admin_audit_action",
       "calendar_provider",
       "calendar_sync_status",
+      "club_audit_action",
+      "club_membership_role",
       "club_status",
+      "email_delivery_status",
+      "event_audit_action",
       "event_lifecycle_status",
       "event_publication_status",
       "event_resource_type",
+      "feed_post_status",
+      "feed_review_status",
       "feed_run_status",
+      "notification_type",
       "user_role",
     ]);
   });
@@ -147,6 +171,43 @@ describe("migrations and schema", () => {
       "23514",
     );
 
+    // Student can be added with clubRole = 'member', but cannot create events
+    const studentMember = await createClubMembership({
+      clubId: club.id,
+      userId: student.id,
+      clubRole: "member",
+    });
+    expect(studentMember.clubRole).toBe("member");
+
+    const memberOnlyOrganizer = await createOrganizer({
+      email: "member-org@test.local",
+      fullName: "Member Only Organizer",
+    });
+    await createClubMembership({
+      clubId: club.id,
+      userId: memberOnlyOrganizer.id,
+      clubRole: "member",
+    });
+    await expectDatabaseError(
+      createDraftEvent(club.id, memberOnlyOrganizer.id),
+      "23514",
+    );
+
+    const suspendedClub = await createVerifiedClub(admin.id, admin.id, {
+      name: "Suspended Club",
+      slug: "suspended-club",
+    });
+    await createClubMembership({
+      clubId: suspendedClub.id,
+      userId: organizer.id,
+      clubRole: "organizer",
+    });
+    await suspendClub(suspendedClub.id, admin.id, "Policy audit");
+    await expectDatabaseError(
+      createDraftEvent(suspendedClub.id, organizer.id),
+      "23514",
+    );
+
     await expectDatabaseError(
       createDraftEvent(club.id, organizer.id),
       "23514",
@@ -171,6 +232,17 @@ describe("migrations and schema", () => {
       publicationStatus: "published",
     });
     expect(published.publishedAt).not.toBeNull();
+
+    const campusPublished = await createEvent({
+      slug: "campus-wide-event",
+      title: "Campus Wide Event",
+      clubId: null,
+      createdBy: admin.id,
+      startAt: inDays(2),
+      endAt: inDays(3),
+      publicationStatus: "published",
+    });
+    expect(campusPublished.publishedAt).not.toBeNull();
 
     const cancelled = await cancelEvent(published.id);
     expect(cancelled?.cancelledAt).not.toBeNull();
@@ -289,6 +361,45 @@ describe("migrations and schema", () => {
       }),
       "23514",
     );
+
+    const siteRun = await createFeedFetchRun({
+      sourceSite: "fbb",
+      runType: "full",
+      triggeredBy: admin.id,
+    });
+    expect(siteRun.clubId).toBeNull();
+    expect(siteRun.sourceSite).toBe("fbb");
+
+    await expectDatabaseError(
+      createFeedFetchRun({ runType: "full" }),
+      "23514",
+    );
+
+    const post = await upsertFeedPost({
+      url: "https://fbb.hcmus.edu.vn/test-event",
+      sourceSite: "fbb",
+      status: "ok",
+      title: "Test Seminar",
+      contentHash: "hash-1",
+    });
+    expect(post.status).toBe("ok");
+
+    const extracted = await createFeedExtractedEvent({
+      postUrl: post.url,
+      contentHash: "hash-1",
+      promptVersion: "v1",
+      isEvent: true,
+      title: "Test Seminar",
+    });
+    expect(extracted.reviewStatus).toBe("pending");
+
+    const fetchError = await createFeedFetchError({
+      runId: siteRun.id,
+      url: "https://fbb.hcmus.edu.vn/broken",
+      sourceSite: "fbb",
+      error: "HTTP 500",
+    });
+    expect(fetchError.runId).toBe(siteRun.id);
 
     const updated = await updateClubMembership(membership.id, {
       grantedBy: admin.id,

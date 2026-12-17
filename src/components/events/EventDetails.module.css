@@ -39,16 +39,40 @@
   outline-offset: 3px;
 }
 
+.cancelledBanner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #f2b8b5;
+  border-radius: 10px;
+  background: #fdecea;
+  color: #a5271c;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
 .banner {
   display: grid;
   place-items: center;
   width: 100%;
   height: 300px;
+  overflow: hidden;
   border-radius: 12px;
   background: #d4d7dc;
   color: #454c55;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.45;
+}
+
+.bannerImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .eventHeading {
@@ -121,6 +145,195 @@
   font-size: 14px;
   line-height: 1.6;
   text-wrap: pretty;
+}
+
+.description {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.description p {
+  margin: 0;
+  color: #1f2328;
+  font-size: 14px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.resourceList {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resourceItem {
+  padding: 12px 14px;
+  border: 1px solid #e6e8ec;
+  border-radius: 10px;
+  background: #fafbfc;
+}
+
+.resourceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.resourceLink {
+  color: #003f88;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.resourceLink:hover {
+  text-decoration: underline;
+}
+
+.resourceDesc {
+  margin: 8px 0 0;
+  color: #5b626b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.recapHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recapAuthor {
+  color: #5b626b;
+  font-size: 13px;
+}
+
+.resourceGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.resourceGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.resourceRowList {
+  display: grid;
+  gap: 8px;
+}
+
+.resourceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e6e8ec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.resourceRowTitle {
+  margin: 0;
+  color: #1f2328;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.resourceActionLink {
+  flex-shrink: 0;
+  color: #003f88;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.resourceActionLink:hover {
+  text-decoration: underline;
+}
+
+.imageGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.imageItem {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #e6e8ec;
+  border-radius: 8px;
+  background: #d4d7dc;
+  color: #454c55;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.resourceImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.imageFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .imageGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.subDetail {
+  display: block;
+  margin-top: 4px;
+  color: #5b626b;
+  font-size: 12px;
+}
+
+.inlineLink {
+  display: inline-block;
+  margin-top: 6px;
+  color: #003f88;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.inlineLink:hover {
+  text-decoration: underline;
 }
 
 .pointsPanel {
@@ -199,6 +412,8 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .registerButton {
@@ -206,11 +421,20 @@
   color: #fff;
 }
 
+a.registerButton:hover {
+  background: #00316b;
+}
+
 .calendarButton {
   margin-top: 8px;
-  border-color: #d3d7dd;
-  background: #eceef1;
-  color: #5b626b;
+  border-color: #aeb4bd;
+  background: #fff;
+  color: #1f2328;
+}
+
+a.calendarButton:hover {
+  background: #f4f5f7;
+  border-color: #68717c;
 }
 
 .registerButton:disabled,
@@ -277,17 +501,100 @@
   line-height: 1.4;
 }
 
-.followButton {
+.clubDescription {
+  margin: 10px 0 0;
+  color: #5b626b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.hostLink {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.hostLink:hover .host p {
+  color: #003f88;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hostLink:focus-visible {
+  outline: 3px solid #9bbce0;
+  outline-offset: 3px;
+}
+
+.hostActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.hostSubscribeButton,
+.hostFollowingButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   min-height: 36px;
-  margin: 14px 0 0 46px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hostSubscribeButton {
+  border: 1px solid #003f88;
+  background: #003f88;
+  color: #fff;
+}
+
+.hostSubscribeButton:hover:not(:disabled) {
+  background: #00316b;
+  border-color: #00316b;
+}
+
+.hostFollowingButton {
+  border: 1px solid #aeb4bd;
+  background: #fff;
+  color: #1f2328;
+}
+
+.hostFollowingButton:hover:not(:disabled) {
+  background: #f4f5f7;
+  border-color: #68717c;
+}
+
+.hostSubscribeButton:disabled,
+.hostFollowingButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.followButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
   padding: 6px 12px;
   border: 1px solid #aeb4bd;
   border-radius: 8px;
   background: #fff;
-  color: #454c55;
+  color: #1f2328;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  text-decoration: none;
+}
+
+a.followButton:hover {
+  background: #f4f5f7;
+  border-color: #68717c;
 }
 
 .related {

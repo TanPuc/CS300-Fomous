@@ -1,40 +1,83 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "./lib/auth0";
+import { loginHref } from "./lib/rbac";
 
 export async function middleware(request: NextRequest) {
-  // Public hero visual used on the login and registration screens.
-  if (request.nextUrl.pathname === "/bn2-1.jpg") {
+  const { pathname } = request.nextUrl;
+
+  // Assets shared by the public discovery, calendar, and account pages.
+  if (
+    pathname === "/bn2-1.jpg" ||
+    pathname.startsWith("/fonts/") ||
+    pathname.startsWith("/fomous-icons/")
+  ) {
+    return NextResponse.next();
+  }
+
+  // Public read-only event and club API endpoints (always return JSON, never HTML redirects).
+  if (
+    (pathname === "/api/events" ||
+      pathname.startsWith("/api/events/") ||
+      pathname === "/api/clubs" ||
+      pathname.startsWith("/api/clubs/")) &&
+    (request.method === "GET" || request.method === "OPTIONS")
+  ) {
+    return NextResponse.next();
+  }
+
+  // The avatar handler reads and validates the session in Node without rolling it on image requests.
+  if (pathname === "/api/profile/avatar" && request.method === "GET") {
+    return NextResponse.next();
+  }
+
+  // Guard /auth/profile in Node (src/app/auth/profile/route.ts) against PostgreSQL status and revocation.
+  if (pathname === "/auth/profile") {
     return NextResponse.next();
   }
 
   const authRes = await auth0.middleware(request);
 
   // Authentication routes — let the Auth0 middleware handle it.
-  if (request.nextUrl.pathname.startsWith("/auth")) {
+  if (pathname === "/auth" || pathname.startsWith("/auth/")) {
     return authRes;
   }
 
-  // Homepage is public so the login button is reachable.
+  // Public pages.
   if (
-    request.nextUrl.pathname === "/" ||
-    request.nextUrl.pathname === "/register" ||
-    request.nextUrl.pathname === "/events" ||
-    request.nextUrl.pathname.startsWith("/events/")
+    pathname === "/" ||
+    pathname === "/register" ||
+    pathname === "/account-suspended" ||
+    pathname === "/session-expired" ||
+    pathname === "/calendar" ||
+    pathname === "/subscriptions" ||
+    pathname === "/clubs" ||
+    pathname.startsWith("/clubs/") ||
+    pathname === "/events" ||
+    pathname.startsWith("/events/")
   ) {
     return authRes;
   }
 
-// or, if we later have more of different paths
-//   const publicPaths = ["/", "/about"];
-//   if (publicPaths.includes(request.nextUrl.pathname)) return authRes; 
-
-  const { origin } = new URL(request.url);
   const session = await auth0.getSession(request);
 
-  // User does not have a session — redirect to login.
   if (!session) {
-    return NextResponse.redirect(`${origin}/auth/login`);
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Authentication required.",
+          },
+        },
+        { status: 401 },
+      );
+    }
+
+    const { origin, search } = request.nextUrl;
+    const returnTo = pathname.startsWith("//") ? "/events" : pathname + search;
+    return NextResponse.redirect(new URL(loginHref(returnTo), origin));
   }
+
   return authRes;
 }
 
