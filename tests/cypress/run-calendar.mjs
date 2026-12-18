@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readdirSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -13,17 +14,38 @@ import { seedProfile, profileSessions } from "./seed-profile.mjs";
 // Each invocation owns a new container and its randomized host port.
 const profileRun = process.argv.includes("--profile");
 const adminRun = process.argv.includes("--admin");
-const suite = adminRun ? "admin" : profileRun ? "profile" : "calendar";
+const gridRun = process.argv.includes("--grid");
+const suite = adminRun ? "admin" : profileRun ? "profile" : gridRun ? "grid" : "calendar";
+const suites = {
+  calendar: {
+    port: 3000,
+    spec: "event-calendar",
+    seed: seedCalendar,
+    readyPath: "/api/events/calendar?date=2026-12-07&view=day",
+  },
+  profile: {
+    port: 3229,
+    spec: "profile",
+    seed: seedProfile,
+    readyPath: "/profile",
+  },
+  admin: {
+    port: 3230,
+    spec: "admin",
+    seed: seedAdmin,
+    readyPath: "/admin",
+  },
+  grid: { port: 3231, spec: "event-grid", readyPath: "/events" },
+};
+const { port, spec, seed, readyPath } = suites[suite];
+const specPattern = `tests/cypress/e2e/${spec}/*.cy.ts`;
 const name = `fomous-${suite}-${randomUUID()}`;
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", windowsHide: true }).trim();
-const port = adminRun ? 3230 : profileRun ? 3229 : 3000;
 const baseUrl = `http://localhost:${port}`;
 const password = randomUUID();
 const authSecret =
   randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
-const profileSpec = "tests/cypress/e2e/profile/*.cy.ts";
-const adminSpec = "tests/cypress/e2e/admin/*.cy.ts";
 let server;
 let created = false;
 try {
@@ -59,11 +81,7 @@ try {
     await migrate(drizzle(pool), {
       migrationsFolder: "src/database/migrations",
     });
-    await (adminRun
-      ? seedAdmin(pool)
-      : profileRun
-        ? seedProfile(pool)
-        : seedCalendar(pool));
+    if (seed) await seed(pool);
   } finally {
     await pool.end();
   }
@@ -95,20 +113,15 @@ try {
   for (let i = 0; ; i++) {
     if (server.exitCode !== null)
       throw new Error(`${suite} test server exited.`);
-    const ready = await fetch(
-      baseUrl +
-        (adminRun
-          ? "/admin"
-          : profileRun
-            ? "/profile"
-            : "/api/events/calendar?date=2026-12-07&view=day"),
-      { redirect: "manual" },
-    ).catch(() => null);
+    const ready = await fetch(baseUrl + readyPath, { redirect: "manual" })
+      .catch(() => null);
     if (
       adminRun || profileRun
         ? ready?.status === 307
-        : ready?.ok &&
-          (await ready.json()).data.some((event) => event.slug === "robot-lab")
+        : gridRun
+          ? ready?.ok
+          : ready?.ok &&
+            (await ready.json()).data.some((event) => event.slug === "robot-lab")
     )
       break;
     if (i >= 80) throw new Error(`${suite} test server did not become ready.`);
@@ -120,8 +133,7 @@ try {
   const result = await cypress.run({
     config: {
       baseUrl,
-      ...(adminRun && { specPattern: adminSpec }),
-      ...(profileRun && { specPattern: profileSpec }),
+      specPattern,
     },
     ...(adminRun && {
       env: { adminSessions: await adminSessions(authSecret) },
@@ -129,16 +141,29 @@ try {
     ...(profileRun && {
       env: { profileSessions: await profileSessions(authSecret) },
     }),
-    spec:
-      specFlag >= 0
-        ? process.argv[specFlag + 1]
-        : adminRun
-          ? adminSpec
-          : profileRun
-            ? profileSpec
-            : "tests/cypress/e2e/event-calendar/*.cy.ts",
+    spec: specFlag >= 0 ? process.argv[specFlag + 1] : specPattern,
   });
-  process.exitCode = result.status === "failed" || result.totalFailed ? 1 : 0;
+  if (
+    result.status === "failed" ||
+    !result.totalTests ||
+    result.totalFailed ||
+    result.totalPending ||
+    result.totalSkipped ||
+    result.totalPassed !== result.totalTests ||
+    result.runs.some((run) => run.error || !run.stats.tests || run.stats.passes !== run.stats.tests)
+  ) {
+    console.error("Cypress did not complete every selected test successfully.");
+    process.exitCode = 1;
+  } else if (specFlag < 0) {
+    const directory = `tests/cypress/e2e/${spec}`;
+    const expected = readdirSync(directory).filter((file) => file.endsWith(".cy.ts"));
+    const executed = new Set(result.runs.map((run) => run.spec.relative.replaceAll("\\", "/")));
+    const missing = expected.filter((file) => !executed.has(`${directory}/${file}`));
+    if (missing.length > 0) {
+      console.error(`Cypress did not execute: ${missing.join(", ")}`);
+      process.exitCode = 1;
+    }
+  }
 } finally {
   if (server && server.exitCode === null) {
     const closed = once(server, "exit");

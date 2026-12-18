@@ -15,6 +15,13 @@ const mocks = vi.hoisted(() => ({
   findClubById: vi.fn(),
   findTagBySlug: vi.fn(),
   notifyClubEventPublished: vi.fn(),
+  duplicateRows: [] as Array<{
+    id: string;
+    slug: string;
+    title: string;
+    startAt: Date | null;
+    publicationStatus: "draft" | "published" | "cancelled";
+  }>,
   txInsertCalls: [] as Array<{ table: unknown; values: unknown }>,
   txUpdateCalls: [] as Array<{ table: unknown; values: unknown }>,
   insertedEventRow: null as Record<string, unknown> | null,
@@ -25,7 +32,7 @@ vi.mock("@/server/db", () => {
     from: () => selectChain,
     where: () => selectChain,
     orderBy: () => selectChain,
-    limit: () => Promise.resolve([]),
+    limit: () => Promise.resolve(mocks.duplicateRows),
   };
 
   return {
@@ -166,6 +173,7 @@ beforeEach(() => {
   mocks.txInsertCalls = [];
   mocks.txUpdateCalls = [];
   mocks.insertedEventRow = null;
+  mocks.duplicateRows = [];
   mocks.listClubs.mockResolvedValue({ items: [], total: 0, page: 1, limit: 100, totalPages: 0 });
   mocks.listTags.mockResolvedValue({ items: [], total: 0, page: 1, limit: 100, totalPages: 0 });
   mocks.findQueueNeighbors.mockResolvedValue({ prevId: null, nextId: null, index: 1, total: 1 });
@@ -174,6 +182,36 @@ beforeEach(() => {
 });
 
 describe("FeedReviewService", () => {
+  it("returns possible duplicates with missing event schedules", async () => {
+    mocks.findFeedExtractedEventById.mockResolvedValue({
+      extracted: makeExtracted(),
+      post: makePost(),
+    });
+    mocks.duplicateRows = [
+      {
+        id: "unscheduled",
+        slug: "unscheduled-ai-seminar",
+        title: "AI Seminar",
+        startAt: null,
+        publicationStatus: "draft",
+      },
+      {
+        id: "scheduled",
+        slug: "scheduled-ai-seminar",
+        title: "AI Seminar",
+        startAt: new Date("2026-12-24T02:00:00Z"),
+        publicationStatus: "published",
+      },
+    ];
+
+    const detail = await FeedReviewService.getReviewDetail("ext-1");
+
+    expect(detail.duplicates).toEqual([
+      { ...mocks.duplicateRows[0], startAt: null },
+      { ...mocks.duplicateRows[1], startAt: "2026-12-24T02:00:00.000Z" },
+    ]);
+  });
+
   it("blocks approval when endAt is missing", async () => {
     mocks.findFeedExtractedEventById.mockResolvedValue({
       extracted: makeExtracted({ endAt: null }),

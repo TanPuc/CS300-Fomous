@@ -12,7 +12,7 @@ let html;
 before(async () => {
   server = spawn(
     process.execPath,
-    ["node_modules/next/dist/bin/next", "dev", "--port", String(port)],
+    ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)],
     {
       cwd: process.cwd(),
       env: {
@@ -66,10 +66,10 @@ after(() => {
 });
 
 test("login asks for a username and starts the Auth0 hosted flow", () => {
-  assert.match(html, /<form[^>]*action="\/auth\/login"[^>]*method="get"/i);
+  assert.match(html, /<form[^>]*action="\/auth\/login\?returnTo=%2Fevents"[^>]*method="get"/i);
   assert.match(html, /name="login_hint"/);
   assert.match(html, /autocomplete="username"/i);
-  assert.match(html, /Auth0 will securely collect your password on the next step\./);
+  assert.doesNotMatch(html, /<input[^>]*type="password"/i);
 });
 
 test("the login screen routes registration to the branded signup page", () => {
@@ -81,11 +81,11 @@ test("registration collects an identifier and prepares Auth0 signup", async () =
   assert.equal(response.status, 200);
   const registerHtml = await response.text();
 
-  assert.match(registerHtml, /<form[^>]*action="\/auth\/login"[^>]*method="get"/i);
+  assert.match(registerHtml, /<form[^>]*action="\/auth\/login\?returnTo=%2Fevents"[^>]*method="get"/i);
   assert.match(registerHtml, /name="screen_hint"[^>]*value="signup"/);
   assert.match(registerHtml, /name="login_hint"/);
   assert.match(registerHtml, /Email or student ID/);
-  assert.match(registerHtml, /Auth0 will securely collect your password to finish sign-up\./);
+  assert.doesNotMatch(registerHtml, /<input[^>]*type="password"/i);
   assert.match(registerHtml, /Already have an account\?[\s\S]*?href="\/"[^>]*>Sign in<\/a>/);
 });
 
@@ -94,7 +94,7 @@ test("registration collects an identifier and prepares Auth0 signup", async () =
 test("Google sign-in starts the Auth0 Google connection", () => {
   assert.match(
     html,
-    /href="\/auth\/login\?connection=google-oauth2"[^>]*>[\s\S]*?Sign in with Google[\s\S]*?<\/a>/,
+    /href="\/auth\/login\?connection=google-oauth2&amp;returnTo=%2Fevents"[^>]*>[\s\S]*?Sign in with Google[\s\S]*?<\/a>/,
   );
 });
 

@@ -1,10 +1,11 @@
-import { visit, mode, block, anchor } from "../../support/calendar";
+import { visit, block, anchor } from "../../support/calendar";
 
 it("positions concurrent and overnight events on the week and day timelines", () => {
   visit();
   block("robot-lab").should("be.visible");
   for (const view of ["week", "day"]) {
-    mode(view);
+    visit(view);
+    cy.location("search").should("include", `scale=${view}`);
     cy.location("search").should("include", anchor);
     block("robot-lab").then(($event) => {
       const el = $event[0];
@@ -37,6 +38,6 @@ it("positions concurrent and overnight events on the week and day timelines", ()
       cy.location("search").should("include", anchor);
     }
   }
-  mode("month");
-  cy.get("h1").should("have.text", "December 2026");
+  visit("month");
+  cy.contains("h2", "December 2026").should("be.visible");
 });
