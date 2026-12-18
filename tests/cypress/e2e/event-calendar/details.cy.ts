@@ -16,7 +16,7 @@ it("opens the real detail page and restores the filtered calendar on Back", () =
   cy.go("back");
   cy.location("search")
     .should("include", anchor)
-    .and("include", "view=week")
+    .and("include", "scale=week")
     .and("include", "tag=workshop");
   block("robot-lab").should("exist");
 });

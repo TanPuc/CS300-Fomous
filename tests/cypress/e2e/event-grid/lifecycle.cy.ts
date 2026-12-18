@@ -2,7 +2,7 @@ import {
   visitGrid,
   cards,
   cardByTitle,
-  resultCount,
+  expectResultCount,
   tab,
   filterSelect,
 } from "../../support/event-grid";
@@ -10,12 +10,12 @@ import {
 describe("Event Grid lifecycle tabs", () => {
   it("switches between Upcoming, Happening Now, Past, and All statuses", () => {
     visitGrid();
-    resultCount().should("have.text", "6 events");
+    expectResultCount(6);
 
     tab("Happening Now").click();
     tab("Happening Now").should("have.attr", "aria-selected", "true");
     filterSelect("Filter by status").should("have.value", "happening_now");
-    resultCount().should("have.text", "2 events");
+    expectResultCount(2);
     cards().should("have.length", 2);
 
     cardByTitle("Intro to Git & GitHub Workshop").within(() => {
@@ -28,7 +28,7 @@ describe("Event Grid lifecycle tabs", () => {
     tab("Past").click();
     tab("Past").should("have.attr", "aria-selected", "true");
     filterSelect("Filter by status").should("have.value", "archived");
-    resultCount().should("have.text", "2 events");
+    expectResultCount(2);
     cardByTitle("Data Day: Student Research Talks").within(() => {
       cy.contains("button", "Event ended").should("be.disabled");
     });
@@ -37,7 +37,7 @@ describe("Event Grid lifecycle tabs", () => {
     });
 
     filterSelect("Filter by status").select("all");
-    resultCount().should("have.text", "10 events");
+    expectResultCount(10);
     cy.get('[role="tab"][aria-selected="true"]').should("not.exist");
   });
 });

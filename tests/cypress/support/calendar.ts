@@ -10,9 +10,18 @@ beforeEach(() => {
 
 export const anchor = "2026-12-07";
 export const visit = (view = "month", date = anchor) => {
-  cy.visit(`/calendar?date=${date}&view=${view}`);
-  cy.get('[role="status"]').should("not.contain", "Loading events");
+  cy.visit(`/events?view=calendar&scale=${view}&date=${date}`);
+  cy.get(`[aria-label="${view} calendar"]`).should("exist");
+  cy.contains('[role="status"]', "Loading events").should("not.exist");
 };
+export function expectCalendarCount(count: number) {
+  cy.get('[role="region"][aria-label$=" calendar"]').should(($calendar) => {
+    const eventSlugs = new Set(
+      $calendar.find("button[data-event]").toArray().map((button) => button.dataset.event),
+    );
+    expect(eventSlugs.size).to.equal(count);
+  });
+}
 export const block = (slug: string, day = anchor) =>
   cy.get(`button[data-event="${slug}"][data-day="${day}"]`);
 export const preview = () => cy.get('[role="dialog"]');
@@ -38,8 +47,6 @@ export async function tap(element: HTMLElement) {
   await dispatch("touchStart", [{ x, y }]);
   await dispatch("touchEnd", []);
 }
-export const mode = (name: string) =>
-  cy.contains("button", new RegExp("^" + name + "$", "i")).click();
 export function chooseTag(name: string | RegExp) {
   const matcher =
     name === "ĐRL" || name === "DRL" ? /^[ĐD]RL$/ : name;

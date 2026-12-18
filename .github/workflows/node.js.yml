@@ -2,38 +2,41 @@ name: Node.js CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_BASE_URL: http://localhost:3000
+  AUTH0_DOMAIN: example.us.auth0.com
+  AUTH0_CLIENT_ID: ci-placeholder
+  AUTH0_CLIENT_SECRET: ci-placeholder
+  AUTH0_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
+  DATABASE_URL: postgresql://fomous:fomous@localhost:5433/fomous
+  NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      APP_BASE_URL: http://localhost:3000
-      AUTH0_DOMAIN: example.us.auth0.com
-      AUTH0_CLIENT_ID: ci-placeholder
-      AUTH0_CLIENT_SECRET: ci-placeholder
-      AUTH0_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
-      DATABASE_URL: postgresql://fomous:fomous@localhost:5433/fomous
-      NEXT_TELEMETRY_DISABLED: "1"
-
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        # picks up version from package.json "packageManager"
-
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
       - name: Use Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 22.x
-          cache: "pnpm"
+          cache: pnpm
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test:unit
+      - run: pnpm exec tsc --noEmit -p tests/cypress/tsconfig.json
       - run: pnpm build
+      - run: pnpm test:auth
 
   db-tests:
     runs-on: ubuntu-latest
@@ -49,32 +52,34 @@ jobs:
         options: >-
           --health-cmd="pg_isready -U fomous -d fomous"
           --health-interval=2s --health-timeout=5s --health-retries=20
-    env:
-      DATABASE_URL: postgresql://fomous:fomous@localhost:5433/fomous
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22.x
-          cache: "pnpm"
+          cache: pnpm
+
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:test
 
-  e2e-calendar:
+  e2e:
+    name: e2e-${{ matrix.suite }}
     runs-on: ubuntu-latest
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [calendar, profile, grid, admin]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22.x
-          cache: "pnpm"
+          cache: pnpm
 
       - name: Cache Cypress binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -82,101 +87,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec cypress install
 
-      - name: Run calendar E2E (builds + disposable DB + starts app + Cypress)
-        run: pnpm test:e2e:calendar
+      - name: Run ${{ matrix.suite }} E2E against a disposable database
+        run: pnpm test:e2e:${{ matrix.suite }}
 
       - name: Upload Cypress screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
-          name: cypress-calendar-screenshots
+          name: cypress-${{ matrix.suite }}-screenshots
           path: tests/cypress/artifacts/screenshots
           if-no-files-found: ignore
 
-  e2e-profile:
+  pipeline-tests:
     runs-on: ubuntu-latest
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: pipeline
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
-          node-version: 22.x
-          cache: "pnpm"
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            pipeline/requirements.txt
+            pipeline/requirements-dev.txt
 
-      - name: Cache Cypress binary
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/Cypress
-          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec cypress install
-
-      - name: Run profile E2E (builds + disposable DB + starts app + Cypress)
-        run: pnpm test:e2e:profile
-
-      - name: Upload Cypress screenshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cypress-profile-screenshots
-          path: tests/cypress/artifacts/screenshots
-          if-no-files-found: ignore
-
-  e2e-grid:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: fomous
-          POSTGRES_PASSWORD: fomous
-          POSTGRES_DB: fomous
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd="pg_isready -U fomous -d fomous"
-          --health-interval=2s --health-timeout=5s --health-retries=20
-    env:
-      DATABASE_URL: postgresql://fomous:fomous@localhost:5433/fomous
-      APP_BASE_URL: http://localhost:3000
-      AUTH0_DOMAIN: example.us.auth0.com
-      AUTH0_CLIENT_ID: ci-placeholder
-      AUTH0_CLIENT_SECRET: ci-placeholder
-      AUTH0_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
-      NEXT_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-          cache: "pnpm"
-
-      - name: Cache Cypress binary
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/Cypress
-          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec cypress install
-      - run: pnpm db:migrate
-      - run: pnpm db:seed
-      - run: pnpm build
-
-      - name: Start app
-        run: pnpm start & pnpm dlx wait-on http://localhost:3000
-
-      - name: Run grid E2E
-        run: pnpm test:e2e:grid
-
-      - name: Upload Cypress screenshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cypress-grid-screenshots
-          path: tests/cypress/artifacts/screenshots
-          if-no-files-found: ignore
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest

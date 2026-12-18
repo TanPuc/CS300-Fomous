@@ -25,11 +25,13 @@ describe("Admin Dashboard and user authorization", () => {
     cy.contains("button", "Edit User").should("be.visible");
 
     // Pagination from page 1 (20 rows) to page 2 (3 rows)
-    cy.contains("Page 1 of 2 (23 users)").should("be.visible");
+    cy.contains("Page 1 of 2").should("be.visible");
+    cy.get("table:visible tbody tr").should("have.length", 20);
     cy.contains("button", "Next").click();
-    cy.contains("Page 2 of 2 (23 users)").should("be.visible");
+    cy.contains("Page 2 of 2").should("be.visible");
+    cy.get("table:visible tbody tr").should("have.length", 3);
     cy.contains("button", "Previous").click();
-    cy.contains("Page 1 of 2 (23 users)").should("be.visible");
+    cy.contains("Page 1 of 2").should("be.visible");
 
     // Search by student ID and filter preservation after save
     cy.get("#admin-user-search").type("22120088");
@@ -101,7 +103,7 @@ describe("Admin Dashboard and user authorization", () => {
     );
   });
 
-  it("enforces last-admin protection (409 LAST_ADMIN_REQUIRED)", () => {
+  it("prevents the remaining administrator from demoting themselves", () => {
     useSessionCookie("admin");
     cy.visit("/admin");
     // Demote Secondary Admin so Primary Admin is the sole active admin
@@ -116,12 +118,26 @@ describe("Admin Dashboard and user authorization", () => {
       "be.visible",
     );
 
-    // Attempt via API to demote Primary Admin using Secondary Admin's stale session or Primary Admin
-    // Primary Admin self-demotion is blocked by self-check; verify via Secondary Admin re-promotion + demote flow
-    // First re-promote Secondary Admin, then verify Secondary Admin cannot demote Primary Admin if Primary Admin is last?
-    // Wait: if only Primary Admin is active admin, check API returns 400 on self and if we have 1 active admin (Primary Admin) let's test direct PATCH on sole active admin!
-    // Re-promote Secondary Admin, then suspend Primary Admin as Secondary Admin, then Secondary Admin is sole active admin -> verify Secondary Admin cannot self-suspend or we test 409 via a second admin check:
-    // Actually: if Primary Admin is sole active admin, let's verify Primary Admin's own edit dialog disables self-demotion/self-suspension, AND promote Secondary Admin -> Secondary Admin suspends Primary Admin -> Secondary Admin is sole active admin!
+    cy.get('[role="dialog"]').should("not.exist");
+    cy.contains("tr", "Secondary Admin").within(() => {
+      cy.contains("td", "Student").should("be.visible");
+    });
+
+    cy.request("/api/admin/users?role=platform_admin&status=active").then(({ body }) => {
+      expect(body.total).to.equal(1);
+      expect(body.items[0].fullName).to.equal("Primary Admin");
+      cy.request({
+        method: "PATCH",
+        url: `/api/admin/users/${body.items[0].id}/role`,
+        body: { role: "student" },
+        failOnStatusCode: false,
+      }).should(({ status, body }) => {
+        expect(status).to.equal(400);
+        expect(body.error.code).to.equal("SELF_DEMOTION");
+      });
+    });
+
+    // Restore the second administrator for the remaining fixture-driven tests.
     cy.get('button[aria-label="Edit User Secondary Admin"]:visible').click();
     cy.get('[role="dialog"]').within(() => {
       cy.get("#edit-user-role").select("platform_admin");

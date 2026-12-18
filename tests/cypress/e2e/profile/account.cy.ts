@@ -55,7 +55,6 @@ describe("Profile and account settings", () => {
 
     for (const { path, label, status } of [
       { path: "/events", label: "Feed", status: "Loading events…" },
-      { path: "/calendar", label: "Calendar", status: "Loading calendar…" },
     ]) {
       it(`shows a light loading screen on the way to ${label}`, () => {
         const navigation = Promise.withResolvers<void>();
@@ -146,7 +145,7 @@ describe("Profile and account settings", () => {
     );
     cy.contains("No Google account linked").should("be.visible");
     cy.contains("button", "Connect").should("be.disabled");
-    cy.contains("button", "Manage").should("be.disabled");
+    cy.contains("a", "Manage").should("have.attr", "href", "/subscriptions");
     cy.contains("button", "Save changes").click();
     cy.contains('[role="status"]', "Profile saved.").should("be.visible");
     cy.reload();
@@ -181,7 +180,7 @@ describe("Profile and account settings", () => {
   it("shows a student the Forbidden page for privileged dashboards", () => {
     signIn("student");
     cy.visit("/profile");
-    cy.get("nav").contains("a", "My Events").should("exist");
+    cy.contains('[role="tab"]', "My Events").should("exist");
     cy.get("nav")
       .find('a[href="/organizer"], a[href="/admin"]')
       .should("not.exist");
@@ -202,7 +201,7 @@ describe("Profile and account settings", () => {
   it("acknowledges an organizer and keeps Admin restricted", () => {
     signIn("organizer");
     cy.visit("/organizer");
-    cy.contains("h1", "Organizer Dashboard").should("be.visible");
+    cy.contains("h1", "Organizer Hub").should("be.visible");
     cy.get('nav a[href="/organizer"]').should(
       "have.attr",
       "aria-current",
@@ -255,8 +254,10 @@ describe("Profile and account settings", () => {
     chooseImage("YW4gaW52YWxpZCBpbWFnZQ==");
     cy.contains("button", "Save changes").click();
     cy.contains("This image could not be opened").should("be.visible");
-    cy.contains('nav[aria-label="Main navigation"] a', "Calendar").click();
-    cy.location("pathname").should("eq", "/calendar");
+    cy.contains('nav[aria-label="Main navigation"] a', "Feed").click();
+    cy.get('[aria-label="Event view"]').contains("button", "Calendar").click();
+    cy.location("pathname").should("eq", "/events");
+    cy.location("search").should("include", "view=calendar");
     cy.get(navbarAvatar).should("have.prop", "naturalWidth", 256);
   });
 
@@ -275,7 +276,6 @@ describe("Profile and account settings", () => {
     cy.request({ url: "/api/profile/avatar", failOnStatusCode: false })
       .its("status")
       .should("eq", 404);
-    cy.screenshot("profile-desktop", { capture: "viewport" });
   });
 
   for (const account of ["unverified", "conflict"]) {

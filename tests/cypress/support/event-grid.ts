@@ -5,13 +5,20 @@ before(() => {
 export const visitGrid = (query = "") =>
   cy.visit(query ? `/events?${query}` : "/events");
 
-export const cards = () => cy.get("main article");
+export const cards = () => cy.get("main:visible article:visible");
 
 export const cardByTitle = (title: string) =>
-  cy.contains("main article", title);
+  cy.contains("main:visible article:visible", title);
 
-export const resultCount = () =>
-  cy.get('[role="tablist"] [aria-live="polite"]');
+export function expectResultCount(total: number) {
+  cards().should("have.length", Math.min(total, 8));
+  if (total > 8) {
+    cy.get('nav[aria-label="Event pages"] button[aria-current="page"]')
+      .should("have.text", "1");
+  } else {
+    cy.get('nav[aria-label="Event pages"]').should("not.exist");
+  }
+}
 
 export const tab = (name: string) => cy.contains('[role="tab"]', name);
 

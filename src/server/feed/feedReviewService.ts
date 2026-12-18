@@ -223,7 +223,7 @@ async function findPotentialDuplicates(
       id: row.id,
       slug: row.slug,
       title: row.title,
-      startAt: row.startAt.toISOString(),
+      startAt: row.startAt?.toISOString() ?? null,
       publicationStatus: row.publicationStatus,
     }));
 }

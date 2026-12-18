@@ -1,7 +1,7 @@
 import {
   visitGrid,
   cards,
-  resultCount,
+  expectResultCount,
   filterSelect,
   sortSelect,
 } from "../../support/event-grid";
@@ -9,7 +9,7 @@ import {
 describe("Event Grid sorting and pagination", () => {
   it("sorts upcoming events and paginates multi-page results", () => {
     visitGrid();
-    resultCount().should("have.text", "6 events");
+    expectResultCount(6);
     cy.get('nav[aria-label="Event pages"]').should("not.exist");
 
     cards()
@@ -42,8 +42,7 @@ describe("Event Grid sorting and pagination", () => {
       .should("have.text", "Volunteer Day Campus Briefing");
 
     filterSelect("Filter by status").select("all");
-    resultCount().should("have.text", "10 events");
-    cards().should("have.length", 6);
+    expectResultCount(10);
 
     cy.get('nav[aria-label="Event pages"]').within(() => {
       cy.get('[aria-current="page"]').should("have.text", "1");
@@ -51,14 +50,14 @@ describe("Event Grid sorting and pagination", () => {
       cy.get('[aria-label="Next page"]').should("not.be.disabled").click();
     });
 
-    cards().should("have.length", 4);
+    cards().should("have.length", 2);
     cy.get('nav[aria-label="Event pages"]').within(() => {
       cy.get('[aria-current="page"]').should("have.text", "2");
       cy.get('[aria-label="Next page"]').should("be.disabled");
       cy.get('[aria-label="Previous page"]').should("not.be.disabled").click();
     });
 
-    cards().should("have.length", 6);
+    cards().should("have.length", 8);
     cy.get('nav[aria-label="Event pages"] [aria-current="page"]').should(
       "have.text",
       "1",
