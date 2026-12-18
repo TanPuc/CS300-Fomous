@@ -1,0 +1,62 @@
+name: Node.js CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      APP_BASE_URL: http://localhost:3000
+      AUTH0_DOMAIN: example.us.auth0.com
+      AUTH0_CLIENT_ID: ci-placeholder
+      AUTH0_CLIENT_SECRET: ci-placeholder
+      AUTH0_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
+      DATABASE_URL: postgresql://fomous:fomous@localhost:5433/fomous
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        # picks up version from package.json "packageManager"
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test:unit
+      - run: pnpm build
+
+  db-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: fomous
+          POSTGRES_PASSWORD: fomous
+          POSTGRES_DB: fomous
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U fomous -d fomous"
+          --health-interval=2s --health-timeout=5s --health-retries=20
+    env:
+      DATABASE_URL: postgresql://fomous:fomous@localhost:5433/fomous
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:test
