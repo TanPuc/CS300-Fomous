@@ -72,9 +72,19 @@ jobs:
         with:
           node-version: 22.x
           cache: "pnpm"
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec cypress install
+
       - name: Run calendar E2E (builds + disposable DB + starts app + Cypress)
         run: pnpm test:e2e:calendar
+
       - name: Upload Cypress screenshots
         if: failure()
         uses: actions/upload-artifact@v4
@@ -94,9 +104,19 @@ jobs:
         with:
           node-version: 22.x
           cache: "pnpm"
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec cypress install
+
       - name: Run profile E2E (builds + disposable DB + starts app + Cypress)
         run: pnpm test:e2e:profile
+
       - name: Upload Cypress screenshots
         if: failure()
         uses: actions/upload-artifact@v4
@@ -134,14 +154,25 @@ jobs:
         with:
           node-version: 22.x
           cache: "pnpm"
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec cypress install
       - run: pnpm db:migrate
       - run: pnpm db:seed
       - run: pnpm build
+
       - name: Start app
         run: pnpm start & pnpm dlx wait-on http://localhost:3000
+
       - name: Run grid E2E
         run: pnpm test:e2e:grid
+
       - name: Upload Cypress screenshots
         if: failure()
         uses: actions/upload-artifact@v4
