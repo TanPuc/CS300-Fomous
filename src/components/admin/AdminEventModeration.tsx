@@ -309,9 +309,6 @@ export default function AdminEventModeration({
       ) : events.length === 0 ? (
         <div className={styles.emptyState}>
           <p className="m-0 font-semibold text-[#1f2328]">No matching events</p>
-          <p className="m-0 text-sm">
-            Adjust search keywords, club filter, or status filter.
-          </p>
         </div>
       ) : (
         <>

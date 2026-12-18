@@ -490,9 +490,6 @@ export default function OrganizerDashboard() {
             <p className="m-0 font-semibold text-[#1f2328]">
               No matching events found
             </p>
-            <p className="m-0 text-sm">
-              Create a new event draft or adjust your current filters.
-            </p>
             <Link
               href="/organizer/events/new"
               className={`${styles.button} ${styles.primaryButton}`}

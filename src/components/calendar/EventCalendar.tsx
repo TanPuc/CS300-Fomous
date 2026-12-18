@@ -289,21 +289,14 @@ export default function EventCalendar({
             ›
           </button>
         </div>
-        <div className={styles.controls}>
-          <div
-            className={styles.segmented}
-            aria-label="Calendar display"
-            role="group"
-          >
-            {(["month", "week", "day"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={view === mode}
-                onClick={() => update({ view: mode })}
-              >
-                {mode}
-              </button>
+        <div className={styles.legendRow}>
+          <div className={styles.legend}>
+            <span>Legend:</span>
+            {Object.entries(COLORS).map(([label, color]) => (
+              <span key={label}>
+                <i style={{ background: color }} />
+                {label}
+              </span>
             ))}
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "../client";
 import {
   feedFetchRuns,
@@ -20,6 +20,7 @@ export type UpdateFeedFetchRunInput = FeedFetchRunUpdate;
 
 export interface FeedFetchRunListFilters {
   clubId?: string;
+  sourceSite?: string;
   status?: FeedRunStatus;
   startedAfter?: Date;
   startedBefore?: Date;
@@ -62,6 +63,9 @@ export async function listFeedFetchRuns(
 
   if (input.clubId) {
     conditions.push(eq(feedFetchRuns.clubId, input.clubId));
+  }
+  if (input.sourceSite) {
+    conditions.push(eq(feedFetchRuns.sourceSite, input.sourceSite));
   }
   if (input.status) {
     conditions.push(eq(feedFetchRuns.status, input.status));
@@ -107,15 +111,41 @@ export async function updateFeedFetchRun(
   return updated ?? null;
 }
 
+export async function findActiveFeedFetchRunBySite(
+  sourceSite: string,
+): Promise<FeedFetchRun | null> {
+  const [run] = await db
+    .select()
+    .from(feedFetchRuns)
+    .where(
+      and(
+        eq(feedFetchRuns.sourceSite, sourceSite),
+        inArray(feedFetchRuns.status, ["queued", "running"]),
+      ),
+    )
+    .orderBy(desc(feedFetchRuns.startedAt))
+    .limit(1);
+  return run ?? null;
+}
+
 export async function completeFeedFetchRun(
   id: string,
   itemsFetched: number,
+  extra: { eventsExtracted?: number; summary?: Record<string, unknown> } = {},
 ): Promise<FeedFetchRun | null> {
   // Use the database clock so finished_at can never precede started_at due to
   // client clock skew or millisecond truncation.
   const [updated] = await db
     .update(feedFetchRuns)
-    .set({ status: "succeeded", itemsFetched, finishedAt: sql`now()` })
+    .set({
+      status: "succeeded",
+      itemsFetched,
+      ...(extra.eventsExtracted !== undefined
+        ? { eventsExtracted: extra.eventsExtracted }
+        : {}),
+      ...(extra.summary !== undefined ? { summary: extra.summary } : {}),
+      finishedAt: sql`now()`,
+    })
     .where(eq(feedFetchRuns.id, id))
     .returning();
   return updated ?? null;

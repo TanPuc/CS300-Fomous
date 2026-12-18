@@ -8,8 +8,11 @@ import {
   createEvent,
   createEventResource,
   createEventTag,
+  createFeedExtractedEvent,
+  createFeedFetchError,
   createFeedFetchRun,
   createTag,
+  upsertFeedPost,
   hardDeleteClub,
   hardDeleteEvent,
   hardDeleteTag,
@@ -63,8 +66,11 @@ describe("migrations and schema", () => {
       "event_resources",
       "event_tags",
       "events",
+      "feed_extracted_events",
       "feed_fetch_checkpoints",
+      "feed_fetch_errors",
       "feed_fetch_runs",
+      "feed_posts",
       "media_assets",
       "notifications",
       "tags",
@@ -106,6 +112,8 @@ describe("migrations and schema", () => {
       "event_lifecycle_status",
       "event_publication_status",
       "event_resource_type",
+      "feed_post_status",
+      "feed_review_status",
       "feed_run_status",
       "notification_type",
       "user_role",
@@ -240,6 +248,17 @@ describe("migrations and schema", () => {
       publicationStatus: "published",
     });
     expect(published.publishedAt).not.toBeNull();
+
+    const campusPublished = await createEvent({
+      slug: "campus-wide-event",
+      title: "Campus Wide Event",
+      clubId: null,
+      createdBy: admin.id,
+      startAt: inDays(2),
+      endAt: inDays(3),
+      publicationStatus: "published",
+    });
+    expect(campusPublished.publishedAt).not.toBeNull();
 
     const cancelled = await cancelEvent(published.id);
     expect(cancelled?.cancelledAt).not.toBeNull();
@@ -406,6 +425,45 @@ describe("migrations and schema", () => {
       }),
       "23514",
     );
+
+    const siteRun = await createFeedFetchRun({
+      sourceSite: "fbb",
+      runType: "full",
+      triggeredBy: admin.id,
+    });
+    expect(siteRun.clubId).toBeNull();
+    expect(siteRun.sourceSite).toBe("fbb");
+
+    await expectDatabaseError(
+      createFeedFetchRun({ runType: "full" }),
+      "23514",
+    );
+
+    const post = await upsertFeedPost({
+      url: "https://fbb.hcmus.edu.vn/test-event",
+      sourceSite: "fbb",
+      status: "ok",
+      title: "Test Seminar",
+      contentHash: "hash-1",
+    });
+    expect(post.status).toBe("ok");
+
+    const extracted = await createFeedExtractedEvent({
+      postUrl: post.url,
+      contentHash: "hash-1",
+      promptVersion: "v1",
+      isEvent: true,
+      title: "Test Seminar",
+    });
+    expect(extracted.reviewStatus).toBe("pending");
+
+    const fetchError = await createFeedFetchError({
+      runId: siteRun.id,
+      url: "https://fbb.hcmus.edu.vn/broken",
+      sourceSite: "fbb",
+      error: "HTTP 500",
+    });
+    expect(fetchError.runId).toBe(siteRun.id);
 
     const updated = await updateClubMembership(membership.id, {
       grantedBy: admin.id,

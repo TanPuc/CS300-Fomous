@@ -27,8 +27,9 @@ SITES = {
     },
     "hcmus_main": {
         "base_url": "https://hcmus.edu.vn",
+        "sitemap_url": None,
         "delay_seconds": 10.0,
-        "enabled": False,
+        "enabled": True,
     },
     "chemistry": {
         "base_url": "https://chemistry.hcmus.edu.vn",
