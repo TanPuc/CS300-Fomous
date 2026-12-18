@@ -54,7 +54,6 @@ export default function AdminEventModeration({
   const loading = fetchState.key !== requestKey;
   const events = fetchState.events;
   const clubs = fetchState.clubs;
-  const total = fetchState.total;
   const totalPages = fetchState.totalPages;
   const errorMessage = fetchState.error;
 
@@ -350,14 +349,14 @@ export default function AdminEventModeration({
                       <div className="flex flex-wrap gap-1.5">
                         <Link
                           href={`/organizer/events/${ev.id}`}
-                          className={`${orgStyles.button} ${orgStyles.smallButton}`}
+                          className={`${orgStyles.button} ${orgStyles.smallButton} ${orgStyles.primaryButton}`}
                         >
-                          View
+                          Manage
                         </Link>
                         {ev.publicationStatus === "published" && (
                           <button
                             type="button"
-                            className={`${orgStyles.button} ${orgStyles.smallButton} ${orgStyles.dangerOutlineButton}`}
+                            className={`${orgStyles.button} ${orgStyles.smallButton} ${orgStyles.dangerButton}`}
                             onClick={() => {
                               setDialogError(null);
                               setCancelTarget(ev);
@@ -398,14 +397,14 @@ export default function AdminEventModeration({
                 <div className="flex flex-wrap gap-1.5">
                   <Link
                     href={`/organizer/events/${ev.id}`}
-                    className={`${orgStyles.button} ${orgStyles.smallButton}`}
+                    className={`${orgStyles.button} ${orgStyles.smallButton} ${orgStyles.primaryButton}`}
                   >
-                    View
+                    Manage
                   </Link>
                   {ev.publicationStatus === "published" && (
                     <button
                       type="button"
-                      className={`${orgStyles.button} ${orgStyles.smallButton} ${orgStyles.dangerOutlineButton}`}
+                      className={`${orgStyles.button} ${orgStyles.smallButton} ${orgStyles.dangerButton}`}
                       onClick={() => {
                         setDialogError(null);
                         setCancelTarget(ev);
@@ -431,7 +430,7 @@ export default function AdminEventModeration({
 
           <div className={styles.pagination}>
             <span>
-              Page {page} of {Math.max(totalPages, 1)} ({total} events)
+              Page {page} of {Math.max(totalPages, 1)}
             </span>
             <div className={styles.paginationActions}>
               <button

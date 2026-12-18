@@ -130,8 +130,8 @@ export function PublishConfirmDialog({
   isSubmitting: boolean;
   title: string;
   clubName: string;
-  startIso: string;
-  endIso: string;
+  startIso: string | null;
+  endIso: string | null;
   locationSummary: string;
   tags: string[];
   hasDrl: boolean;

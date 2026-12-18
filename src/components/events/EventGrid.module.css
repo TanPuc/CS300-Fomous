@@ -69,9 +69,9 @@
 
 .viewSwitch {
   display: inline-flex;
-  min-height: 44px;
+  min-height: 42px;
   overflow: hidden;
-  border: 1px solid #aeb4bd;
+  border: 1px solid #d8dce2;
   border-radius: 8px;
   background: #fff;
 }
@@ -81,21 +81,38 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 92px;
+  min-width: 96px;
   padding: 8px 16px;
+  border: 0;
+  background: transparent;
   color: #454c55;
+  font: inherit;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .viewActive {
-  background: #1f2328;
+  background: #003f88;
   color: #fff;
 }
 
 .viewLink:hover {
   background: #f4f5f7;
+  color: #1f2328;
+}
+
+.viewActive:focus-visible,
+.viewLink:focus-visible {
+  outline: 3px solid #9bbce0;
+  outline-offset: -3px;
+}
+
+.sortWrap {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
 }
 
 .sortControl {
@@ -103,18 +120,19 @@
   align-items: center;
   gap: 8px;
   color: #5b626b;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .sortControl select {
-  min-height: 44px;
-  padding: 8px 32px 8px 12px;
+  min-height: 36px;
+  padding: 6px 30px 6px 10px;
   appearance: none;
-  border: 1px solid #aeb4bd;
+  border: 1px solid #d8dce2;
   border-radius: 8px;
   background-color: #fff;
   background-image: url("/fomous-icons/chevron-down.svg");
-  background-position: right 12px center;
+  background-position: right 10px center;
   background-repeat: no-repeat;
   background-size: 10px 5px;
   color: #1f2328;

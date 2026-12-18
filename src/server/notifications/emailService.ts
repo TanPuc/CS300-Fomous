@@ -74,7 +74,8 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-export function formatVietnamTimestamp(date: Date | string): string {
+export function formatVietnamTimestamp(date: Date | string | null): string {
+  if (date === null) return "TBA";
   const parsed = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(parsed.getTime())) return "TBA";
   return (
@@ -276,8 +277,8 @@ export function buildEventPublishedEmail(params: {
   eventTitle: string;
   eventSlug: string;
   clubName: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Date | null;
+  endAt: Date | null;
   locationSummary: string;
   tags: string[];
 }): RenderedEmailContent {
@@ -305,8 +306,8 @@ export function buildEventUpdatedEmail(params: {
   eventTitle: string;
   eventSlug: string;
   clubName: string;
-  startAt: Date;
-  endAt: Date;
+  startAt: Date | null;
+  endAt: Date | null;
   locationSummary: string;
 }): RenderedEmailContent {
   const subject = `[${params.clubName}] Schedule/Location Updated: ${params.eventTitle}`;
@@ -329,7 +330,7 @@ export function buildEventUpdatedEmail(params: {
 export function buildEventCancelledEmail(params: {
   eventTitle: string;
   clubName: string;
-  startAt: Date;
+  startAt: Date | null;
   reason?: string | null;
 }): RenderedEmailContent {
   const subject = `[${params.clubName}] Event Cancelled: ${params.eventTitle}`;

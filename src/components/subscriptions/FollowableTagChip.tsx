@@ -6,7 +6,7 @@ import { CheckIcon, PlusIcon } from "./Icons";
 import styles from "./FollowableTagChip.module.css";
 
 interface FollowableTagChipProps {
-  tag: Pick<EventTagDto, "id" | "name" | "slug">;
+  tag: Pick<EventTagDto, "id" | "name" | "slug"> & { color?: string | null };
   label?: string;
   tone?: "neutral" | "drl";
   isFollowed: boolean;
@@ -40,7 +40,14 @@ export function FollowableTagChip({
         onClick={(event) => event.stopPropagation()}
         title={`Filter events by ${tag.name}`}
       >
-        {displayLabel}
+        {tone !== "drl" && tag.color && (
+          <span
+            className={styles.colorSwatch}
+            style={{ backgroundColor: tag.color }}
+            aria-hidden="true"
+          />
+        )}
+        <span>{displayLabel}</span>
       </Link>
       <button
         type="button"

@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 
 type EventsPageProps = {
   searchParams: Promise<{
+    view?: string | string[];
     q?: string | string[];
     club?: string | string[];
     tag?: string | string[];
@@ -22,7 +23,8 @@ type EventsPageProps = {
 };
 
 export default async function EventsPage({ searchParams }: EventsPageProps) {
-  const { q, club, tag } = await searchParams;
+  const { view, q, club, tag } = await searchParams;
+  const initialView = view === "calendar" ? "calendar" : "grid";
   const initialSearch = typeof q === "string" ? q : "";
   const initialClub = typeof club === "string" ? club : "all";
   const initialTag = typeof tag === "string" ? tag : "all";
@@ -35,23 +37,22 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   let initialFollowedTagIds: string[] = [];
 
   if (viewer.status === "active") {
-    try {
-      const [connection, registeredIds, followedTagIds] = await Promise.all([
-        findCalendarConnectionByUserAndProvider(viewer.user.id, "google"),
-        listActiveRegisteredEventIds(viewer.user.id),
-        listFollowedTagIds(viewer.user.id),
-      ]);
-      hasGoogleCalendarLinked = Boolean(connection);
-      initialRegisteredEventIds = registeredIds;
-      initialFollowedTagIds = followedTagIds;
-    } catch {
-      // Public browsing remains available if account data can't be loaded.
-    }
+    const [connection, registeredIds, followedTagIds] = await Promise.all([
+      findCalendarConnectionByUserAndProvider(viewer.user.id, "google").catch(
+        () => null,
+      ),
+      listActiveRegisteredEventIds(viewer.user.id).catch(() => []),
+      listFollowedTagIds(viewer.user.id).catch(() => []),
+    ]);
+    hasGoogleCalendarLinked = Boolean(connection);
+    initialRegisteredEventIds = registeredIds;
+    initialFollowedTagIds = followedTagIds;
   }
 
   return (
     <EventGrid
       key={`${initialSearch}|${initialClub}|${initialTag}`}
+      initialView={initialView}
       initialSearch={initialSearch}
       initialClub={initialClub}
       initialTag={initialTag}

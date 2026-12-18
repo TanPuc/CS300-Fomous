@@ -47,8 +47,8 @@ export interface EventSummaryDto {
   title: string;
   description: string | null;
   bannerUrl: string | null;
-  startAt: string;
-  endAt: string;
+  startAt: string | null;
+  endAt: string | null;
   registrationDeadline: string | null;
   locationName: string | null;
   locationAddress: string | null;

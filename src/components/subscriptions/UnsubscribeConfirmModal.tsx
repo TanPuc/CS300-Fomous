@@ -54,11 +54,11 @@ export function UnsubscribeConfirmModal({
         aria-describedby={descId}
       >
         <h2 id={titleId} className={styles.title}>
-          Unsubscribe from {clubName}?
+          Unfollow {clubName}?
         </h2>
         <p id={descId} className={styles.body}>
           You will stop receiving event alerts and digest summaries from{" "}
-          <strong>{clubName}</strong>. You can subscribe again at any time.
+          <strong>{clubName}</strong>. You can follow again at any time.
         </p>
 
         <div className={styles.actions}>
@@ -69,7 +69,7 @@ export function UnsubscribeConfirmModal({
             onClick={onClose}
             disabled={isSubmitting}
           >
-            Keep subscription
+            Keep following
           </button>
           <button
             type="button"
@@ -77,7 +77,7 @@ export function UnsubscribeConfirmModal({
             onClick={onConfirm}
             disabled={isSubmitting}
           >
-            {isSubmitting ? "Unsubscribing..." : "Unsubscribe"}
+            {isSubmitting ? "Unfollowing..." : "Unfollow"}
           </button>
         </div>
       </div>

@@ -105,6 +105,27 @@ describe("/api/events/register", () => {
     expect(findEventBySlug).not.toHaveBeenCalled();
   });
 
+  it("POST saves registration without contacting Google when the schedule is missing", async () => {
+    vi.mocked(findEventById).mockResolvedValue({ ...dbEvent, endAt: null } as never);
+    const req = new NextRequest("http://localhost/api/events/register", {
+      method: "POST",
+      body: JSON.stringify({ eventId: dbEvent.id, syncCalendar: true }),
+      headers: { "content-type": "application/json" },
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      registered: true,
+      syncStatus: "FAILED",
+      reason: "SCHEDULE_UNAVAILABLE",
+    });
+    expect(upsertEventRegistration).toHaveBeenCalledWith("user-1", dbEvent.id);
+    expect(findCalendarConnectionCredentialsByUserAndProvider).not.toHaveBeenCalled();
+    expect(createGoogleCalendarEvent).not.toHaveBeenCalled();
+  });
+
   it("POST does not create duplicate Google event when already synced", async () => {
     vi.mocked(findEventById).mockResolvedValue(dbEvent as never);
     vi.mocked(findCalendarConnectionCredentialsByUserAndProvider).mockResolvedValue({

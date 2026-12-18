@@ -68,7 +68,6 @@ export default function OrganizerDashboard() {
   const events = fetchState.events;
   const clubs = fetchState.clubs;
   const adminNotices = fetchState.adminNotices;
-  const total = fetchState.total;
   const totalPages = fetchState.totalPages;
   const errorMessage = fetchState.error;
   const [actionError, setActionError] = useState<string | null>(null);
@@ -276,7 +275,7 @@ export default function OrganizerDashboard() {
         <div className={styles.headerActions}>
           <button
             type="button"
-            className={styles.button}
+            className={`${styles.button} ${styles.primaryButton}`}
             onClick={() => setProposeClubOpen(true)}
           >
             + Propose Club
@@ -309,7 +308,7 @@ export default function OrganizerDashboard() {
           className={`${styles.tab} ${activeSection === "clubs" ? styles.tabActive : ""}`}
           onClick={() => updateParams({ section: "clubs" })}
         >
-          My Clubs ({clubs.length})
+          My Clubs
         </button>
       </div>
 
@@ -562,7 +561,7 @@ export default function OrganizerDashboard() {
                         <div className="flex flex-wrap gap-1.5">
                           <Link
                             href={`/organizer/events/${ev.id}`}
-                            className={`${styles.button} ${styles.smallButton}`}
+                            className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}
                           >
                             Manage
                           </Link>
@@ -586,7 +585,7 @@ export default function OrganizerDashboard() {
                           {ev.publicationStatus === "published" && (
                             <button
                               type="button"
-                              className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                              className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                               onClick={() => {
                                 setDialogError(null);
                                 setCancelTarget(ev);
@@ -597,7 +596,7 @@ export default function OrganizerDashboard() {
                           )}
                           <button
                             type="button"
-                            className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                            className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                             onClick={() => {
                               setDialogError(null);
                               setDeleteTarget(ev);
@@ -632,7 +631,7 @@ export default function OrganizerDashboard() {
                   <div className="flex flex-wrap gap-1.5">
                     <Link
                       href={`/organizer/events/${ev.id}`}
-                      className={`${styles.button} ${styles.smallButton}`}
+                      className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}
                     >
                       Manage
                     </Link>
@@ -655,7 +654,7 @@ export default function OrganizerDashboard() {
                     )}
                     <button
                       type="button"
-                      className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                      className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                       onClick={() => {
                         setDialogError(null);
                         setDeleteTarget(ev);
@@ -670,7 +669,7 @@ export default function OrganizerDashboard() {
 
             <div className={styles.pagination}>
               <span>
-                Page {pageParam} of {Math.max(totalPages, 1)} ({total} events)
+                Page {pageParam} of {Math.max(totalPages, 1)}
               </span>
               <div className="flex gap-2">
                 <button
@@ -706,8 +705,8 @@ export default function OrganizerDashboard() {
         isSubmitting={dialogBusy}
         title={publishTarget?.title ?? ""}
         clubName={publishTarget?.club?.name ?? "HCMUS Club"}
-        startIso={publishTarget?.startAt ?? new Date().toISOString()}
-        endIso={publishTarget?.endAt ?? new Date().toISOString()}
+        startIso={publishTarget?.startAt ?? null}
+        endIso={publishTarget?.endAt ?? null}
         locationSummary={
           publishTarget?.locationName ||
           (publishTarget?.meetingUrl ? "Online · Meeting link" : "Location TBA")

@@ -17,14 +17,14 @@ type Props = {
 
 const REGISTER_BUTTON_CLASS: Record<NonNullable<Props["variant"]>, string> = {
   default:
-    "w-full rounded-lg bg-[#0B4F9F] px-5 py-3 text-sm font-semibold text-white hover:bg-[#093E7D]",
+    "w-full cursor-pointer rounded-lg border border-[#003f88] bg-[#003f88] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#00316b] hover:bg-[#00316b]",
   card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-[#003f88] bg-[#003f88] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-[#00316b] hover:bg-[#00316b] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#9bbce0]",
 };
 
 const UNREGISTER_BUTTON_CLASS: Record<NonNullable<Props["variant"]>, string> = {
   default:
-    "w-full cursor-pointer rounded-lg border border-red-600 bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-red-700 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50",
-  card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-red-600 bg-red-600 px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-red-700 hover:bg-red-700 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-red-300 disabled:cursor-not-allowed disabled:opacity-50",
+    "w-full cursor-pointer rounded-lg border border-[#b42318] bg-[#b42318] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#911c13] hover:bg-[#911c13] disabled:cursor-not-allowed disabled:opacity-50",
+  card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-[#b42318] bg-[#b42318] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-[#911c13] hover:bg-[#911c13] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-red-300 disabled:cursor-not-allowed disabled:opacity-50",
 };
 
 export default function EventRegistrationSection({
