@@ -14,12 +14,14 @@ export const visit = (view = "month", date = anchor) => {
   cy.get(`[aria-label="${view} calendar"]`).should("exist");
   cy.contains('[role="status"]', "Loading events").should("not.exist");
 };
-export function expectCalendarCount(count: number) {
+export function expectCalendarEvents(expectedSlugs: string[]) {
+  cy.contains('[role="status"]', "Loading events").should("not.exist");
+  cy.contains('[role="alert"]', "Unable to load the event calendar").should("not.exist");
   cy.get('[role="region"][aria-label$=" calendar"]').should(($calendar) => {
     const eventSlugs = new Set(
       $calendar.find("button[data-event]").toArray().map((button) => button.dataset.event),
     );
-    expect(eventSlugs.size).to.equal(count);
+    expect([...eventSlugs].sort()).to.deep.equal([...expectedSlugs].sort());
   });
 }
 export const block = (slug: string, day = anchor) =>

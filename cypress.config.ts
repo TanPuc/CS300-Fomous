@@ -4,6 +4,7 @@ import {
   ensureEventGridFixtures,
   ensureProfileFixtures,
   mintAdminTestSession,
+  prepareCalendarRegistrationFixtures,
 } from "./tests/cypress/tasks";
 
 export default defineConfig({
@@ -17,6 +18,7 @@ export default defineConfig({
         ensureEventGridFixtures,
         ensureProfileFixtures,
         mintAdminTestSession,
+        prepareCalendarRegistrationFixtures,
       });
     },
   },

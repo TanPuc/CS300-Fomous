@@ -1,4 +1,4 @@
-import { expectCalendarCount, block } from "../../support/calendar";
+import { expectCalendarEvents, block } from "../../support/calendar";
 
 it("retries the failed window without losing date, mode, or tags", () => {
   let shouldFail = true;
@@ -14,7 +14,7 @@ it("retries the failed window without losing date, mode, or tags", () => {
   });
   cy.get('[role="alert"]').contains("Retry").click();
   block("robot-lab").should("exist");
-  expectCalendarCount(2);
+  expectCalendarEvents(["robot-lab", "robot-social"]);
   cy.location("search")
     .should("include", "date=2026-12-07")
     .and("include", "scale=day")

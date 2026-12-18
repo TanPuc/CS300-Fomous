@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readdirSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -142,7 +143,27 @@ try {
     }),
     spec: specFlag >= 0 ? process.argv[specFlag + 1] : specPattern,
   });
-  process.exitCode = result.status === "failed" || result.totalFailed ? 1 : 0;
+  if (
+    result.status === "failed" ||
+    !result.totalTests ||
+    result.totalFailed ||
+    result.totalPending ||
+    result.totalSkipped ||
+    result.totalPassed !== result.totalTests ||
+    result.runs.some((run) => run.error || !run.stats.tests || run.stats.passes !== run.stats.tests)
+  ) {
+    console.error("Cypress did not complete every selected test successfully.");
+    process.exitCode = 1;
+  } else if (specFlag < 0) {
+    const directory = `tests/cypress/e2e/${spec}`;
+    const expected = readdirSync(directory).filter((file) => file.endsWith(".cy.ts"));
+    const executed = new Set(result.runs.map((run) => run.spec.relative.replaceAll("\\", "/")));
+    const missing = expected.filter((file) => !executed.has(`${directory}/${file}`));
+    if (missing.length > 0) {
+      console.error(`Cypress did not execute: ${missing.join(", ")}`);
+      process.exitCode = 1;
+    }
+  }
 } finally {
   if (server && server.exitCode === null) {
     const closed = once(server, "exit");

@@ -1,4 +1,4 @@
-import { expectCalendarCount, visit, chooseTag } from "../../support/calendar";
+import { expectCalendarEvents, visit, chooseTag } from "../../support/calendar";
 
 beforeEach(() => {
   visit();
@@ -6,17 +6,17 @@ beforeEach(() => {
   chooseTag("ĐRL");
 });
 it("intersects tags and removes one pill", () => {
-  expectCalendarCount(1);
+  expectCalendarEvents(["robot-lab"]);
   cy.get('[aria-label="Remove drl"]').click();
-  expectCalendarCount(2);
+  expectCalendarEvents(["robot-lab", "robot-social"]);
 });
 it("clears all selected tags", () => {
   cy.contains("button", "Clear filters").click();
-  expectCalendarCount(6);
+  expectCalendarEvents(["robot-lab", "robot-social", "career-seminar", "night-lab", "english-night", "recruitment"]);
 });
 it("explains an empty tag intersection and recovers", () => {
   chooseTag("Application");
   cy.contains("No events match all selected tags.").should("be.visible");
   cy.get('[aria-label="Remove application"]').click();
-  expectCalendarCount(1);
+  expectCalendarEvents(["robot-lab"]);
 });

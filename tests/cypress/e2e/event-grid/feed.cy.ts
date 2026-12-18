@@ -37,7 +37,18 @@ describe("Event Grid feed", () => {
     });
 
     filterSelect("Filter by status").select("all");
-    expectResultCount(10);
+    expectResultCount(10, [
+      "intro-to-git-github-workshop",
+      "tech-career-qa-drop-in",
+      "volunteer-day-campus-briefing",
+      "hcmus-interdisciplinary-ai-civic-tech-hackathon-kickoff-2026",
+      "club-recruitment-round-2-portfolio",
+      "ux-design-jam-accessibility-sprint",
+      "robotics-open-lab-autonomous-rover",
+      "community-open-mic-study-jam",
+      "data-day-student-research-talks",
+      "alumni-talk-software-data-careers",
+    ]);
     cy.contains(
       "main article",
       "Spring Tech Festival Planning (Internal Draft)",

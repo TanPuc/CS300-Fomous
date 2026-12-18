@@ -109,6 +109,37 @@ describe("Profile and account settings", () => {
         cy.get('a[aria-label="Profile and account settings"]').should("be.visible");
       });
     }
+
+    it("keeps the embedded calendar loading state readable in dark mode", () => {
+      const calendarResponse = Promise.withResolvers<void>();
+      cy.intercept({ method: "GET", pathname: "/api/events/calendar" }, (req) => {
+        req.continue(() => calendarResponse.promise);
+      });
+      signIn("organizer");
+      cy.visit("/profile");
+      cy.then(() => Cypress.automation("remote:debugger:protocol", {
+        command: "Emulation.setEmulatedMedia",
+        params: { features: [{ name: "prefers-color-scheme", value: "dark" }] },
+      }));
+      cy.contains('nav[aria-label="Main navigation"] a', "Feed").click();
+      cy.get('[aria-label="Event view"]').contains("button", "Calendar").click();
+
+      cy.contains('main [role="status"]', "Loading events…")
+        .should("be.visible")
+        .and(($status) => {
+          const page = $status[0].closest("main")?.parentElement;
+          if (!page) throw new Error("Missing the calendar page");
+          const view = page.ownerDocument.defaultView!;
+          expect(view.matchMedia("(prefers-color-scheme: dark)").matches).to.equal(true);
+          expect(view.getComputedStyle(page).backgroundColor).to.equal("rgb(255, 255, 255)");
+          expect(page.getBoundingClientRect().height).to.be.at.least(view.innerHeight);
+        });
+      cy.then(() => calendarResponse.resolve());
+      cy.contains("No campus events scheduled for this period.").should("be.visible");
+      cy.get('[aria-label="month calendar"]').should("be.visible");
+      cy.get('a[aria-label="Profile and account settings"]').should("be.visible");
+      cy.get('nav a[href="/organizer"]').should("be.visible");
+    });
   });
 
   it("returns unauthenticated visitors to Profile after sign-in", () => {

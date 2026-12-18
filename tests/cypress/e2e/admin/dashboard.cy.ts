@@ -135,6 +135,20 @@ describe("Admin Dashboard and user authorization", () => {
         expect(status).to.equal(400);
         expect(body.error.code).to.equal("SELF_DEMOTION");
       });
+      const primaryId = body.items[0].id;
+      useSessionCookie("secondAdmin");
+      cy.request({
+        method: "PATCH",
+        url: `/api/admin/users/${primaryId}/role`,
+        body: { role: "student" },
+        failOnStatusCode: false,
+      }).should(({ status, body }) => {
+        expect(status).to.equal(403);
+        expect(body.error.code).to.equal("FORBIDDEN");
+      });
+      useSessionCookie("admin");
+      cy.request("/api/admin/users?role=platform_admin&status=active")
+        .its("body.items").should("have.length", 1);
     });
 
     // Restore the second administrator for the remaining fixture-driven tests.
