@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Campus events | Fomous",
+  title: "My events | Fomous",
   description: "Sign in with your HCMUS account to explore campus events.",
 };
 
