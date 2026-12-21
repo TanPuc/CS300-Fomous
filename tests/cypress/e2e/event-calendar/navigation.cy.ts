@@ -10,13 +10,13 @@ for (const [view, next] of [
     cy.get('[aria-label="Next ' + view + '"]').click();
     cy.location("search").should("include", next);
     cy.reload();
-    cy.get('[role="status"]').should("not.contain", "Loading events");
+    cy.contains('[role="status"]', "Loading events").should("not.exist");
     cy.location("search").should("include", next);
     cy.get('[aria-label="Previous ' + view + '"]').click();
     cy.location("search").should("include", "2026-12-31");
     cy.contains("button", "Today").click();
     cy.location("search")
       .should("include", anchor)
-      .and("include", "view=" + view);
+      .and("include", "scale=" + view);
   });
 }

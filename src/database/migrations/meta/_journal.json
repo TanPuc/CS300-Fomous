@@ -64,6 +64,13 @@
       "when": 1797800000000,
       "tag": "0008_allow_admin_campus_event_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797800000001,
+      "tag": "0009_nullable_event_schedule",
+      "breakpoints": true
     }
   ]
 }

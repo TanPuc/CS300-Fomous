@@ -2,14 +2,14 @@ import {
   visitGrid,
   cards,
   cardByTitle,
-  resultCount,
+  expectResultCount,
   tab,
 } from "../../support/event-grid";
 
 describe("Event Grid details navigation and retry", () => {
   it("opens event details, club events, resources, and navigates back", () => {
     visitGrid();
-    resultCount().should("have.text", "6 events");
+    expectResultCount(6);
 
     cardByTitle("Volunteer Day Campus Briefing")
       .find('a[href="/events/volunteer-day-campus-briefing"]')
@@ -33,12 +33,15 @@ describe("Event Grid details navigation and retry", () => {
 
     cy.contains("section", "Hosted by").within(() => {
       cy.contains("Volunteer Club").should("be.visible");
-      cy.contains("a", "View club events").click();
+      cy.contains("a", "View club profile").click();
     });
 
+    cy.location("pathname").should("eq", "/clubs/volunteer-club");
+    cy.get("h1#club-title:visible").should("have.text", "Volunteer Club");
+    cy.contains("a:visible", "View in feed").click();
     cy.location("pathname").should("eq", "/events");
     cy.location("search").should("include", "club=volunteer-club");
-    resultCount().should("have.text", "2 events");
+    expectResultCount(2);
 
     cardByTitle("Volunteer Day Campus Briefing")
       .find('a[href="/events/volunteer-day-campus-briefing"]')
@@ -52,10 +55,10 @@ describe("Event Grid details navigation and retry", () => {
       .click();
     cy.location("pathname").should("eq", "/events/data-day-student-research-talks");
     cy.contains("h2", "Resources & materials").should("be.visible");
-    cy.contains("a", "Data Day 2026 Summary & Speaker Notes").should(
-      "be.visible",
-    );
-    cy.contains("a", "Combined Slide Deck (PDF)").should("be.visible");
+    cy.contains("Data Day 2026 Summary & Speaker Notes").should("be.visible");
+    cy.contains("a", "Read").should("have.attr", "href", "https://research.hcmus.example.edu.vn/recaps/data-day");
+    cy.contains("Combined Slide Deck (PDF)").should("be.visible");
+    cy.contains("a", "Open").should("have.attr", "href", "https://research.hcmus.example.edu.vn/slides/data-day.pdf");
     cy.contains("button", "Event ended").should("be.disabled");
   });
 
@@ -79,7 +82,7 @@ describe("Event Grid details navigation and retry", () => {
     });
     cy.get('[role="alert"]').contains("button", "Try again").click();
 
-    resultCount().should("have.text", "6 events");
+    expectResultCount(6);
     cards().should("have.length", 6);
   });
 });

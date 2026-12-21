@@ -103,7 +103,7 @@ export interface FeedDuplicateHintDto {
   id: string;
   slug: string;
   title: string;
-  startAt: string;
+  startAt: string | null;
   publicationStatus: "draft" | "published" | "cancelled";
 }
 
