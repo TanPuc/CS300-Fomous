@@ -14,8 +14,8 @@ export interface EventDetails {
   title: string;
   dateDisplay: string; // e.g. "Sat 14 Nov"
   timeDisplay: string; // e.g. "08:00-11:00"
-  startIso: string;
-  endIso: string;
+  startIso: string | null;
+  endIso: string | null;
   location: string;
   tags: EventTag[];
   conflict?: ScheduleConflict | null;

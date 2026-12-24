@@ -85,12 +85,12 @@ export default function ClubProfileView({
             subscriberCount: res.meta.subscriberCount,
           }));
         }
-        showToast("success", `Subscribed to ${club.name}.`);
+        showToast("success", `Following ${club.name}.`);
       })
       .catch((err) => {
         showToast(
           "error",
-          err instanceof Error ? err.message : "Unable to subscribe to club.",
+          err instanceof Error ? err.message : "Unable to follow club.",
         );
       });
   }, [club.id, club.name, isAuthenticated, showToast]);
@@ -122,7 +122,7 @@ export default function ClubProfileView({
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Unable to subscribe.",
+        err instanceof Error ? err.message : "Unable to follow club.",
       );
     } finally {
       setIsMutatingClub(false);
@@ -141,11 +141,11 @@ export default function ClubProfileView({
         subscriberCount: res.meta.subscriberCount,
       }));
       setIsUnsubscribeOpen(false);
-      showToast("success", `Unsubscribed from ${club.name}.`);
+      showToast("success", `Unfollowed ${club.name}.`);
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Unable to unsubscribe.",
+        err instanceof Error ? err.message : "Unable to unfollow club.",
       );
     } finally {
       setIsMutatingClub(false);

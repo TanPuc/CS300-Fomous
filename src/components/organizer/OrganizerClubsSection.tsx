@@ -197,7 +197,7 @@ export default function OrganizerClubsSection({
 
                   {club.status === "pending" && (
                     <div className="rounded-lg border border-[#fcd34d] bg-[#fffbeb] px-3 py-2 text-xs text-[#92400e]">
-                      Awaiting administrator verification. You can prepare your
+                      Awaiting administrator approval. You can prepare your
                       student roster and profile, and publish events once
                       approved.
                     </div>
@@ -265,7 +265,7 @@ export default function OrganizerClubsSection({
         onProposed={(club) => {
           setProposeOpen(false);
           onStatusNotice(
-            `Submitted "${club.name}" for administrator verification.`,
+            `Submitted "${club.name}" for administrator approval.`,
           );
           setRefreshTick((t) => t + 1);
           onClubsUpdated?.();

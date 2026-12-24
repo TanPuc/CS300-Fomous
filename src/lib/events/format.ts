@@ -31,23 +31,26 @@ const dayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-function parseDate(iso: string): Date {
-  return new Date(iso);
+function parseDate(iso: string | null): Date {
+  return new Date(iso ?? "");
 }
 
-export function formatEventDateLabel(iso: string): string {
+export function formatEventDateLabel(iso: string | null): string {
   const date = parseDate(iso);
   if (Number.isNaN(date.getTime())) return "Date TBA";
   return shortDateFormatter.format(date).replace(",", "");
 }
 
-export function formatEventDateFull(iso: string): string {
+export function formatEventDateFull(iso: string | null): string {
   const date = parseDate(iso);
   if (Number.isNaN(date.getTime())) return "Date TBA";
   return fullDateFormatter.format(date).replace(",", "");
 }
 
-export function formatEventTimeRange(startIso: string, endIso: string): string {
+export function formatEventTimeRange(
+  startIso: string | null,
+  endIso: string | null,
+): string {
   const start = parseDate(startIso);
   const end = parseDate(endIso);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
@@ -175,8 +178,8 @@ export function isRegistrationOpen(
   return true;
 }
 
-function toGoogleCalendarTimestamp(iso: string): string {
-  const date = new Date(iso);
+function toGoogleCalendarTimestamp(iso: string | null): string {
+  const date = parseDate(iso);
   if (Number.isNaN(date.getTime())) return "";
   return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
@@ -192,9 +195,10 @@ export function buildGoogleCalendarUrl(
     | "locationAddress"
     | "meetingUrl"
   >,
-): string {
+): string | null {
   const start = toGoogleCalendarTimestamp(event.startAt);
   const end = toGoogleCalendarTimestamp(event.endAt);
+  if (!start || !end) return null;
   const locationParts = [
     event.locationName,
     event.locationAddress,

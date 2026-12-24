@@ -129,23 +129,23 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("RBAC policy", () => {
   it.each([
-    ["guest", "Guest", ["/events", "/calendar", "/subscriptions"], [false, false, false]],
+    ["guest", "Guest", ["/events", "/subscriptions"], [false, false, false]],
     [
       "student",
       "Student",
-      ["/events", "/calendar", "/subscriptions", "/dashboard"],
+      ["/events", "/subscriptions"],
       [true, false, false],
     ],
     [
       "club_organizer",
       "Organizer",
-      ["/events", "/calendar", "/subscriptions", "/dashboard", "/organizer"],
+      ["/events", "/subscriptions", "/organizer"],
       [true, true, false],
     ],
     [
       "platform_admin",
       "Admin",
-      ["/events", "/calendar", "/subscriptions", "/dashboard", "/organizer", "/admin"],
+      ["/events", "/subscriptions", "/organizer", "/admin"],
       [true, true, true],
     ],
   ] as const)(

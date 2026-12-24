@@ -447,7 +447,7 @@ export default function OrganizerEventManageView({
             {event.publicationStatus === "published" && (
               <button
                 type="button"
-                className={`${styles.button} ${styles.dangerOutlineButton}`}
+                className={`${styles.button} ${styles.dangerButton}`}
                 onClick={() => {
                   setDialogError(null);
                   setIsCancelOpen(true);
@@ -814,7 +814,7 @@ export default function OrganizerEventManageView({
                 </div>
                 <button
                   type="button"
-                  className={`${styles.button} ${styles.smallButton} ${styles.dangerOutlineButton}`}
+                  className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
                   onClick={() => void handleRemoveResource(res.id)}
                 >
                   Remove

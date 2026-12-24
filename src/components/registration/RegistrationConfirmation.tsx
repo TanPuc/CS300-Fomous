@@ -20,6 +20,7 @@ export function RegistrationConfirmation({
   onRegisterWithSync,
   onRegisterWithoutSync,
 }: RegistrationConfirmationProps) {
+  const canSync = Boolean(event.startIso && event.endIso);
   return (
     <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <h2 className="text-xl font-bold text-slate-900">
@@ -90,18 +91,20 @@ export function RegistrationConfirmation({
           Cancel
         </button>
 
-        <button
-          type="button"
-          onClick={onRegisterWithSync}
-          disabled={isSubmitting}
-          className="rounded-lg bg-[#0B4F9F] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#093E7D] disabled:opacity-50"
-        >
-          {isSubmitting
-            ? 'Processing...'
-            : hasGoogleCalendarLinked
-              ? 'Register & add to Google Calendar'
-              : 'Register & sync to Google Calendar'}
-        </button>
+        {canSync && (
+          <button
+            type="button"
+            onClick={onRegisterWithSync}
+            disabled={isSubmitting}
+            className="rounded-lg bg-[#0B4F9F] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#093E7D] disabled:opacity-50"
+          >
+            {isSubmitting
+              ? 'Processing...'
+              : hasGoogleCalendarLinked
+                ? 'Register & add to Google Calendar'
+                : 'Register & sync to Google Calendar'}
+          </button>
+        )}
 
         <button
           type="button"
@@ -109,7 +112,7 @@ export function RegistrationConfirmation({
           disabled={isSubmitting}
           className="pr-2 pt-1 text-xs font-semibold text-[#0B4F9F] hover:underline disabled:opacity-50"
         >
-          Register without sync
+          {canSync ? "Register without sync" : "Register"}
         </button>
       </div>
     </div>

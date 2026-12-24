@@ -2,13 +2,13 @@ import {
   and,
   asc,
   count,
-  desc,
   eq,
   exists,
   gt,
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -83,13 +83,13 @@ export function getEventLifecycleStatus(
   event: Pick<Event, "startAt" | "endAt">,
   now: Date = new Date(),
 ): EventLifecycleStatus {
-  if (now < event.startAt) {
+  if (event.endAt !== null && now >= event.endAt) {
+    return "archived";
+  }
+  if (event.startAt === null || now < event.startAt) {
     return "upcoming";
   }
-  if (now < event.endAt) {
-    return "happening_now";
-  }
-  return "archived";
+  return "happening_now";
 }
 
 export async function createEvent(input: CreateEventInput): Promise<Event> {
@@ -213,11 +213,18 @@ export async function listEvents(
     conditions.push(inArray(events.publicationStatus, input.publicationStatuses));
   }
   if (input.lifecycle === "upcoming") {
-    conditions.push(gt(events.startAt, now));
+    conditions.push(
+      or(isNull(events.endAt), gt(events.endAt, now)) as SQL,
+      or(isNull(events.startAt), gt(events.startAt, now)) as SQL,
+    );
   } else if (input.lifecycle === "happening_now") {
-    conditions.push(lte(events.startAt, now), gt(events.endAt, now));
+    conditions.push(
+      or(isNull(events.endAt), gt(events.endAt, now)) as SQL,
+      isNotNull(events.startAt),
+      lte(events.startAt, now),
+    );
   } else if (input.lifecycle === "archived") {
-    conditions.push(lte(events.endAt, now));
+    conditions.push(isNotNull(events.endAt), lte(events.endAt, now));
   }
   if (input.tagIds && input.tagIds.length > 0) {
     const uniqueTagIds = Array.from(new Set(input.tagIds));
@@ -261,10 +268,16 @@ export async function listEvents(
     );
   }
   if (input.startsAfter) {
-    conditions.push(gte(events.startAt, input.startsAfter));
+    conditions.push(
+      isNotNull(events.startAt),
+      gte(events.startAt, input.startsAfter),
+    );
   }
   if (input.startsBefore) {
-    conditions.push(lte(events.startAt, input.startsBefore));
+    conditions.push(
+      isNotNull(events.startAt),
+      lte(events.startAt, input.startsBefore),
+    );
   }
   if (input.verifiedClubsOnly) {
     conditions.push(
@@ -289,7 +302,10 @@ export async function listEvents(
   const where = conditions.length > 0 ? and(...conditions) : undefined;
   const sortColumn =
     eventSortColumns[input.sortBy as EventSortKey] ?? eventSortColumns.startAt;
-  const order = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
+  const order =
+    input.sortOrder === "desc"
+      ? sql`${sortColumn} DESC NULLS LAST`
+      : sql`${sortColumn} ASC NULLS LAST`;
 
   const [items, [totalRow]] = await Promise.all([
     db

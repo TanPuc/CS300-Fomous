@@ -815,8 +815,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                 <div className={styles.pagination}>
                   <span>
                     Page {usersData.page} of{" "}
-                    {Math.max(usersData.totalPages, 1)} ({usersData.total}{" "}
-                    users)
+                    {Math.max(usersData.totalPages, 1)}
                   </span>
                   <div className={styles.paginationActions}>
                     <button
@@ -1046,8 +1045,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                   <div className={styles.pagination}>
                     <span>
                       Page {clubAuditData.page} of{" "}
-                      {Math.max(clubAuditData.totalPages, 1)} (
-                      {clubAuditData.total} entries)
+                      {Math.max(clubAuditData.totalPages, 1)}
                     </span>
                     <div className={styles.paginationActions}>
                       <button
@@ -1169,8 +1167,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                   <div className={styles.pagination}>
                     <span>
                       Page {eventAuditData.page} of{" "}
-                      {Math.max(eventAuditData.totalPages, 1)} (
-                      {eventAuditData.total} entries)
+                      {Math.max(eventAuditData.totalPages, 1)}
                     </span>
                     <div className={styles.paginationActions}>
                       <button
@@ -1376,8 +1373,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                 <div className={styles.pagination}>
                   <span>
                     Page {auditData.page} of{" "}
-                    {Math.max(auditData.totalPages, 1)} ({auditData.total}{" "}
-                    entries)
+                    {Math.max(auditData.totalPages, 1)}
                   </span>
                   <div className={styles.paginationActions}>
                     <button

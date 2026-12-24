@@ -67,6 +67,7 @@ export default function EventDetails({
   );
   const [isMutatingClub, setIsMutatingClub] = useState(false);
   const [isUnsubscribeOpen, setIsUnsubscribeOpen] = useState(false);
+  const [bannerExpanded, setBannerExpanded] = useState(false);
   const pendingClubHandledRef = useRef(false);
 
   const {
@@ -140,11 +141,11 @@ export default function EventDetails({
       await unsubscribeClub(event.club.id);
       setIsSubscribedToClub(false);
       setIsUnsubscribeOpen(false);
-      showToast("success", `Unsubscribed from ${event.club.name}.`);
+      showToast("success", `Unfollowed ${event.club.name}.`);
     } catch (err) {
       showToast(
         "error",
-        err instanceof Error ? err.message : "Unable to unsubscribe.",
+        err instanceof Error ? err.message : "Unable to unfollow club.",
       );
     } finally {
       setIsMutatingClub(false);
@@ -208,13 +209,34 @@ export default function EventDetails({
           </div>
         )}
 
-        <div className={styles.banner}>
+        <div
+          className={`${styles.banner} ${bannerExpanded ? styles.bannerExpanded : ""}`}
+        >
           {event.bannerUrl ? (
-            <img
-              className={styles.bannerImage}
-              src={event.bannerUrl}
-              alt={event.title}
-            />
+            <button
+              type="button"
+              className={styles.bannerTrigger}
+              aria-expanded={bannerExpanded}
+              aria-label={
+                bannerExpanded
+                  ? "Collapse event banner"
+                  : "Expand event banner to view full image"
+              }
+              onClick={() => setBannerExpanded((prev) => !prev)}
+            >
+              <img
+                className={
+                  bannerExpanded
+                    ? styles.bannerImageExpanded
+                    : styles.bannerImage
+                }
+                src={event.bannerUrl}
+                alt={event.title}
+              />
+              <span className={styles.bannerTogglePill} aria-hidden="true">
+                {bannerExpanded ? "Collapse banner" : "View full banner"}
+              </span>
+            </button>
           ) : (
             <span>{clubName} · {event.category}</span>
           )}
@@ -443,7 +465,7 @@ export default function EventDetails({
                 </a>
               )}
 
-              {!isCancelled && (
+              {!isCancelled && calendarUrl && (
                 <a
                   className={styles.calendarButton}
                   href={calendarUrl}

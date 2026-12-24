@@ -7,6 +7,12 @@ dotenv.config();
 
 const TABLES = [
   "admin_audit_logs",
+  "club_announcements",
+  "club_audit_logs",
+  "email_deliveries",
+  "event_audit_logs",
+  "media_assets",
+  "notifications",
   "calendar_event_links",
   "calendar_connections",
   "event_registrations",

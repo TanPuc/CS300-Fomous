@@ -60,6 +60,9 @@ export async function GET(request: NextRequest) {
           request,
         );
       }
+      if (!target.startAt || !target.endAt) {
+        return jsonOk({ data: [], meta: { total: 0 } }, 200, request);
+      }
       startAt = new Date(target.startAt);
       endAt = new Date(target.endAt);
       excludeEventId ??= target.id;

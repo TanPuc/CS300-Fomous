@@ -79,6 +79,22 @@ describe("migrations and schema", () => {
       "users",
     ]);
 
+    const eventScheduleColumns = await getPool().query<{
+      column_name: string;
+      is_nullable: string;
+    }>(
+      `select column_name, is_nullable
+       from information_schema.columns
+       where table_schema = 'public'
+         and table_name = 'events'
+         and column_name in ('start_at', 'end_at')
+       order by column_name`,
+    );
+    expect(eventScheduleColumns.rows).toEqual([
+      { column_name: "end_at", is_nullable: "YES" },
+      { column_name: "start_at", is_nullable: "YES" },
+    ]);
+
     const enums = await getPool().query<{ typname: string }>(
       `select typname from pg_type
        where typtype = 'e' and typnamespace = 'public'::regnamespace
@@ -255,6 +271,24 @@ describe("migrations and schema", () => {
   it("enforces schedule, deadline, and tag format checks", async () => {
     const { organizer, club } = await createOrganizerWithClub();
 
+    const noSchedule = await createDraftEvent(club.id, organizer.id, {
+      startAt: null,
+      endAt: null,
+    });
+    expect(noSchedule).toMatchObject({ startAt: null, endAt: null });
+
+    const startOnly = await createDraftEvent(club.id, organizer.id, {
+      startAt: inDays(2),
+      endAt: null,
+    });
+    expect(startOnly.endAt).toBeNull();
+
+    const endOnly = await createDraftEvent(club.id, organizer.id, {
+      startAt: null,
+      endAt: inDays(3),
+    });
+    expect(endOnly.startAt).toBeNull();
+
     await expectDatabaseError(
       createDraftEvent(club.id, organizer.id, {
         startAt: inDays(2),
@@ -267,6 +301,14 @@ describe("migrations and schema", () => {
         startAt: inDays(2),
         endAt: inDays(3),
         registrationDeadline: inDays(4),
+      }),
+      "23514",
+    );
+    await expectDatabaseError(
+      createDraftEvent(club.id, organizer.id, {
+        startAt: null,
+        endAt: null,
+        registrationDeadline: inDays(1),
       }),
       "23514",
     );
@@ -296,6 +338,20 @@ describe("migrations and schema", () => {
     await expectDatabaseError(hardDeleteEvent(published.id), "23514");
     expect(await softDeleteEvent(published.id)).not.toBeNull();
 
+    const unscheduledPublished = await createEvent({
+      slug: "unscheduled-published",
+      title: "Unscheduled Published",
+      clubId: club.id,
+      createdBy: organizer.id,
+      startAt: null,
+      endAt: null,
+      publicationStatus: "published",
+    });
+    await expectDatabaseError(hardDeleteEvent(unscheduledPublished.id), "23514");
+    const unscheduledCancelled = await cancelEvent(unscheduledPublished.id);
+    expect(unscheduledCancelled?.cancelledAt).not.toBeNull();
+    await expectDatabaseError(hardDeleteEvent(unscheduledPublished.id), "23514");
+
     const withRecap = await createDraftEvent(club.id, organizer.id);
     const resource = await createEventResource({
       eventId: withRecap.id,
@@ -320,6 +376,14 @@ describe("migrations and schema", () => {
       endAt: inDays(-4),
     });
     await expectDatabaseError(hardDeleteEvent(past.id), "23514");
+
+    const unscheduledDraft = await createDraftEvent(club.id, organizer.id, {
+      startAt: null,
+      endAt: null,
+    });
+    expect(await hardDeleteEvent(unscheduledDraft.id)).toMatchObject({
+      id: unscheduledDraft.id,
+    });
   });
 
   it("enforces tag restrictions and cascade behavior", async () => {

@@ -2,7 +2,11 @@ import { EVENT_TIMEZONE } from "./format";
 import type { EventSummaryDto } from "./types";
 
 export type CalendarView = "month" | "week" | "day";
-export type CalendarEvent = EventSummaryDto & { overlaps: boolean };
+export type CalendarEvent = EventSummaryDto & {
+  startAt: string;
+  endAt: string;
+  overlaps: boolean;
+};
 
 const DAY = 86_400_000;
 const campusDate = new Intl.DateTimeFormat("en-CA", {

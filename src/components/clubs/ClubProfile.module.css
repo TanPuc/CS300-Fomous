@@ -226,8 +226,9 @@
 }
 
 .followingButton:hover:not(:disabled) {
-  background: #f4f5f7;
-  border-color: #68717c;
+  background: #fdecea;
+  border-color: #b42318;
+  color: #b42318;
 }
 
 .followButton:focus-visible,

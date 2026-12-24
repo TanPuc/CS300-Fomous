@@ -11,6 +11,7 @@ interface MyEventsViewProps {
   initialSaved: MyEventItem[];
   drlSummary: DrlSummary;
   searchQuery?: string;
+  embedded?: boolean;
 }
 
 export function MyEventsView({
@@ -19,6 +20,7 @@ export function MyEventsView({
   initialSaved,
   drlSummary,
   searchQuery = '',
+  embedded = false,
 }: MyEventsViewProps) {
   const [activeTab, setActiveTab] = useState<EventTab>('registered');
   const [registeredEvents, setRegisteredEvents] =
@@ -101,7 +103,9 @@ export function MyEventsView({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">My Events</h1>
+      {!embedded && (
+        <h1 className="text-2xl font-bold text-slate-900">My Events</h1>
+      )}
 
       {/* Your DRL summary module */}
       <section className="rounded-xl border border-amber-700/40 bg-amber-50/40 p-5">
@@ -110,10 +114,7 @@ export function MyEventsView({
             DRL
           </span>
           <h2 className="text-sm font-bold text-amber-950">
-            Your DRL summary{' '}
-            <span className="font-normal text-amber-900/80">
-              (optional module)
-            </span>
+            Your DRL summary
           </h2>
         </div>
 

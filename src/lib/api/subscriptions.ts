@@ -1,4 +1,5 @@
 import { loginHref } from "@/lib/rbac";
+import type { SubscriptionStateDto } from "@/types/subscription";
 
 interface SubscriptionMutationErrorPayload {
   error?: {
@@ -17,6 +18,17 @@ async function readApiResponse<T>(res: Response, fallbackMessage: string): Promi
   }
 
   return payload as T;
+}
+
+export async function fetchSubscriptionState(signal?: AbortSignal) {
+  const res = await fetch("/api/subscriptions", {
+    cache: "no-store",
+    signal,
+  });
+  return readApiResponse<{ data: SubscriptionStateDto }>(
+    res,
+    "Unable to load subscriptions.",
+  );
 }
 
 export async function subscribeClub(clubId: string, notifyEmail = true) {

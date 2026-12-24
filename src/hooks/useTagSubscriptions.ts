@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   buildGuestLoginRedirect,
+  fetchSubscriptionState,
   followTag,
   unfollowTag,
 } from "@/lib/api/subscriptions";
@@ -18,6 +20,7 @@ export function useTagSubscriptions(
   isAuthenticated = false,
   options: { handlePendingReturn?: boolean } = {},
 ) {
+  const router = useRouter();
   const { handlePendingReturn = true } = options;
   const [followedTagIds, setFollowedTagIds] = useState<Set<string>>(
     () => new Set(initialFollowedTagIds),
@@ -27,6 +30,7 @@ export function useTagSubscriptions(
   );
   const [toast, setToast] = useState<SubscriptionToastState | null>(null);
   const pendingHandledRef = useRef(false);
+  const dirtyTagIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback(
     (tone: "success" | "error", message: string) => {
@@ -47,6 +51,29 @@ export function useTagSubscriptions(
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // Reconcile against live database state in case Next.js served a cached RSC snapshot.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const controller = new AbortController();
+    fetchSubscriptionState(controller.signal)
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const serverFollowed = new Set(data.tags.map((t) => t.tagId));
+        setFollowedTagIds((prev) => {
+          const next = new Set(serverFollowed);
+          for (const tagId of dirtyTagIdsRef.current) {
+            if (prev.has(tagId)) next.add(tagId);
+            else next.delete(tagId);
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        // Keep SSR state if background refresh is aborted or fails.
+      });
+    return () => controller.abort();
+  }, [isAuthenticated]);
+
   useEffect(() => {
     if (!handlePendingReturn || !isAuthenticated || pendingHandledRef.current) {
       return;
@@ -62,8 +89,10 @@ export function useTagSubscriptions(
 
     void followTag(pendingTag)
       .then((result) => {
+        dirtyTagIdsRef.current.add(result.data.tagId);
         setFollowedTagIds((prev) => new Set(prev).add(result.data.tagId));
         showToast("success", "Tag followed for event updates.");
+        router.refresh();
       })
       .catch((err) => {
         showToast(
@@ -71,7 +100,7 @@ export function useTagSubscriptions(
           err instanceof Error ? err.message : "Unable to follow this tag.",
         );
       });
-  }, [handlePendingReturn, isAuthenticated, showToast]);
+  }, [handlePendingReturn, isAuthenticated, router, showToast]);
 
   const toggleTagFollow = useCallback(
     async (tag: { id: string; name: string; slug: string }) => {
@@ -83,6 +112,7 @@ export function useTagSubscriptions(
       if (pendingTagIds.has(tag.id)) return;
 
       const wasFollowed = followedTagIds.has(tag.id);
+      dirtyTagIdsRef.current.add(tag.id);
 
       setPendingTagIds((prev) => new Set(prev).add(tag.id));
       setFollowedTagIds((prev) => {
@@ -103,6 +133,7 @@ export function useTagSubscriptions(
           await followTag(tag.id);
           showToast("success", `Following ${tag.name} tag.`);
         }
+        router.refresh();
       } catch (err) {
         setFollowedTagIds((prev) => {
           const next = new Set(prev);
@@ -127,7 +158,7 @@ export function useTagSubscriptions(
         });
       }
     },
-    [followedTagIds, isAuthenticated, pendingTagIds, showToast],
+    [followedTagIds, isAuthenticated, pendingTagIds, router, showToast],
   );
 
   return {

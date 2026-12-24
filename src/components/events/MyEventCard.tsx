@@ -99,7 +99,7 @@ export function MyEventCard({
         <button
           type="button"
           onClick={() => onUnregisterClick(event)}
-          className="flex-1 rounded-lg border border-red-600 bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:border-red-700 hover:bg-red-700 sm:w-full"
+          className="flex-1 rounded-lg border border-[#b42318] bg-[#b42318] px-4 py-2 text-xs font-semibold text-white transition hover:border-[#911c13] hover:bg-[#911c13] sm:w-full"
         >
           Unregister
         </button>
@@ -108,7 +108,7 @@ export function MyEventCard({
           <button
             type="button"
             onClick={() => onSyncClick(event)}
-            className="flex-1 rounded-lg bg-[#0B4F9F] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#093E7D] sm:w-full"
+            className="flex-1 rounded-lg bg-[#003f88] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#00316b] sm:w-full"
           >
             Retry sync
           </button>
@@ -116,7 +116,7 @@ export function MyEventCard({
           <button
             type="button"
             onClick={() => onSyncClick(event)}
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 sm:w-full"
+            className="flex-1 rounded-lg border border-[#003f88] bg-[#003f88] px-4 py-2 text-xs font-semibold text-white transition hover:border-[#00316b] hover:bg-[#00316b] sm:w-full"
           >
             Re-sync to Calendar
           </button>

@@ -72,6 +72,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ registered: true, syncStatus: "SKIPPED" });
     }
 
+    const { startAt, endAt } = event;
+    if (!startAt || !endAt) {
+      return NextResponse.json({
+        registered: true,
+        syncStatus: "FAILED",
+        reason: "SCHEDULE_UNAVAILABLE",
+      });
+    }
+
     const connection = await findCalendarConnectionCredentialsByUserAndProvider(
       user.id,
       "google",
@@ -101,8 +110,8 @@ export async function POST(req: NextRequest) {
         title: event.title,
         location: getEventLocation(event),
         description: event.description ?? "Registered via Fomous",
-        startIso: event.startAt.toISOString(),
-        endIso: event.endAt.toISOString(),
+        startIso: startAt.toISOString(),
+        endIso: endAt.toISOString(),
         reminder,
       });
 

@@ -396,6 +396,57 @@ export async function ensureCalendarFixtures(): Promise<null> {
   }
 }
 
+export async function prepareCalendarRegistrationFixtures() {
+  const secret = process.env.AUTH0_SECRET;
+  if (!secret) throw new Error("AUTH0_SECRET is not set.");
+
+  const now = Date.now();
+  const schedules = [
+    { slug: "robot-lab", startHours: 24, deadlineHours: null },
+    { slug: "robot-social", startHours: 26, deadlineHours: null },
+    { slug: "career-seminar", startHours: 28, deadlineHours: -2 },
+    { slug: "recruitment", startHours: -24, deadlineHours: null },
+  ];
+  const dates: Record<string, string> = {};
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    for (const { slug, startHours, deadlineHours } of schedules) {
+      const startAt = new Date(now + startHours * HOUR);
+      const endAt = new Date(startAt.getTime() + HOUR);
+      const deadline = deadlineHours === null ? null : new Date(now + deadlineHours * HOUR);
+      const result = await client.query(
+        `UPDATE events SET start_at = $2, end_at = $3, registration_deadline = $4
+         WHERE slug = $1 AND publication_status = 'published' AND deleted_at IS NULL`,
+        [slug, startAt, endAt, deadline],
+      );
+      if (result.rowCount !== 1) throw new Error(`Missing calendar registration fixture: ${slug}`);
+      dates[slug] = new Date(startAt.getTime() + 7 * HOUR).toISOString().slice(0, 10);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+
+  const session = await generateSessionCookie({
+    user: {
+      sub: "auth0|calendar-registrant",
+      email: "calendar-registrant@example.test",
+      name: "Calendar Registrant",
+      email_verified: true,
+    },
+    tokenSet: { accessToken: "calendar-registration-fixture", expiresAt: Math.floor(now / 1000) + 3600 },
+  }, { secret });
+
+  return { dates, session };
+}
+
 interface SeedEventSpec {
   slug: string;
   title: string;

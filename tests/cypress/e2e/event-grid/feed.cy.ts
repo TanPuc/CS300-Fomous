@@ -2,7 +2,7 @@ import {
   visitGrid,
   cards,
   cardByTitle,
-  resultCount,
+  expectResultCount,
   filterSelect,
 } from "../../support/event-grid";
 
@@ -14,12 +14,12 @@ describe("Event Grid feed", () => {
       "have.text",
       "Feed",
     );
-    cy.get('[aria-label="Event view"] [aria-current="page"]').should(
+    cy.get('[aria-label="Event view"] [aria-pressed="true"]').should(
       "have.text",
       "Grid",
     );
     cy.get('[role="tab"][aria-selected="true"]').should("contain", "Upcoming");
-    resultCount().should("have.text", "6 events");
+    expectResultCount(6);
     cards().should("have.length", 6);
 
     cardByTitle("Volunteer Day Campus Briefing").within(() => {
@@ -37,7 +37,18 @@ describe("Event Grid feed", () => {
     });
 
     filterSelect("Filter by status").select("all");
-    resultCount().should("have.text", "10 events");
+    expectResultCount(10, [
+      "intro-to-git-github-workshop",
+      "tech-career-qa-drop-in",
+      "volunteer-day-campus-briefing",
+      "hcmus-interdisciplinary-ai-civic-tech-hackathon-kickoff-2026",
+      "club-recruitment-round-2-portfolio",
+      "ux-design-jam-accessibility-sprint",
+      "robotics-open-lab-autonomous-rover",
+      "community-open-mic-study-jam",
+      "data-day-student-research-talks",
+      "alumni-talk-software-data-careers",
+    ]);
     cy.contains(
       "main article",
       "Spring Tech Festival Planning (Internal Draft)",
@@ -46,9 +57,11 @@ describe("Event Grid feed", () => {
       "not.exist",
     );
 
-    cy.get('[aria-label="Event view"]').contains("a", "Calendar").click();
-    cy.location("pathname").should("eq", "/calendar");
-    cy.get('nav[aria-label="Event view"]').contains("a", "Grid").click();
+    cy.get('[aria-label="Event view"]').contains("button", "Calendar").click();
+    cy.location("search").should("include", "view=calendar");
+    cy.get('[role="region"][aria-label="month calendar"]').should("exist");
+    cy.get('[aria-label="Event view"]').contains("button", "Grid").click();
     cy.location("pathname").should("eq", "/events");
+    cy.location("search").should("not.include", "view=calendar");
   });
 });

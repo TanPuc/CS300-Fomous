@@ -18,6 +18,7 @@ import {
   type Tag,
 } from "@/database";
 import { db } from "@/server/db";
+import type { CalendarEvent } from "@/lib/events/calendar";
 import type {
   EventClubDto,
   EventDetailDto,
@@ -103,8 +104,8 @@ async function enrichEvents(rows: Event[]): Promise<EventSummaryDto[]> {
       title: row.title,
       description: row.description,
       bannerUrl: row.bannerUrl,
-      startAt: row.startAt.toISOString(),
-      endAt: row.endAt.toISOString(),
+      startAt: row.startAt?.toISOString() ?? null,
+      endAt: row.endAt?.toISOString() ?? null,
       registrationDeadline: row.registrationDeadline
         ? row.registrationDeadline.toISOString()
         : null,
@@ -143,10 +144,14 @@ function mapSort(sort: EventFilterQuery["sort"]): {
 }
 
 export const EventService = {
-  async getCalendarWindow(startAt: Date, endAt: Date) {
+  async getCalendarWindow(startAt: Date, endAt: Date): Promise<CalendarEvent[]> {
     const rows = await listCalendarEvents(startAt, endAt);
     const summaries = await enrichEvents(rows.map(row => row.event));
-    return summaries.map((event, i) => ({ ...event, overlaps: rows[i].overlaps }));
+    return summaries.flatMap((event, i) => {
+      const { startAt, endAt } = event;
+      if (!startAt || !endAt) return [];
+      return [{ ...event, startAt, endAt, overlaps: rows[i].overlaps }];
+    });
   },
 
   async listPublicEvents(filters: EventFilterQuery): Promise<EventsListResponse> {
