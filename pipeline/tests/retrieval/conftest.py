@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from retrieval import pipeline
-from retrieval.adapters import faculty, fetel
+from retrieval.adapters import faculty, wordpress
 from retrieval.models import RawPage
 
 
@@ -17,7 +17,7 @@ class FrozenDateTime(datetime):
 
 @pytest.fixture
 def faculty_fetcher(monkeypatch):
-    for module in (faculty, fetel, pipeline):
+    for module in (faculty, wordpress, pipeline):
         monkeypatch.setattr(module, "datetime", FrozenDateTime)
     return Mock(sitemap_urls=set(), requested_urls=[], can_fetch=Mock(return_value=True))
 
@@ -34,3 +34,10 @@ def raw():
     def make(url, content):
         return RawPage(url, content, FrozenDateTime.now(timezone.utc).isoformat())
     return make
+
+
+@pytest.fixture
+def wp_response():
+    def response(data, pages=1):
+        return Mock(headers={"X-WP-TotalPages": str(pages)}, json=Mock(return_value=data))
+    return response

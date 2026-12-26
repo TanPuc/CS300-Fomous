@@ -117,9 +117,10 @@ def run_with_stats(
     seconds = round(time.monotonic() - start, 1)
     print(
         f"discovered={discovered} candidates={len(candidates)} new={len(new)} "
-        f"fetched={fetched} parsed ok={parsed} not_post={not_post} errors={errors} "
+        f"fetched={fetched} parsed_ok={parsed} not_post={not_post} errors={errors} "
         f"seconds={seconds:.1f}"
     )
+    print("-"*40)
     return {
         "discovered": discovered,
         "candidates": len(candidates),

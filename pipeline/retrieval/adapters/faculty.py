@@ -12,7 +12,7 @@ from ..http import Fetcher
 from ..models import Post, PostRef, RawPage
 from .base import SiteAdapter
 from .fbb import _body_text, _text
-from .hcmus_main import _extract_wp_urls, _normalize_wp_datetime
+from .wordpress import _extract_wp_urls, _normalize_wp_datetime
 
 
 logger = logging.getLogger(__name__)

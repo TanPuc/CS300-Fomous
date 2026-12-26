@@ -55,6 +55,24 @@ SITES = {
         "delay_seconds": 10.0,
         "enabled": True,
     },
+    "environment": {
+        "base_url": "https://environment.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    "fis": {
+        "base_url": "https://fis.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    "geology": {
+        "base_url": "https://geology.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
     # "chemistry": {
     #     "base_url": "https://chemistry.hcmus.edu.vn",
     #     "delay_seconds": None,

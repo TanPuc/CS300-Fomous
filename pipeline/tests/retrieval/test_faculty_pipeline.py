@@ -1,6 +1,5 @@
 import json
 from contextlib import closing
-from unittest.mock import Mock
 
 import pytest
 
@@ -8,19 +7,23 @@ from retrieval import db, pipeline
 from retrieval.adapters import ADAPTERS
 
 
-@pytest.mark.parametrize("site", ["math", "mst", "phys", "fetel"])
-def test_enabled_adapter_stages_eligible_posts_once(site, tmp_path, faculty_fetcher, sample, raw):
+@pytest.mark.parametrize("site", ["math", "mst", "phys", "fetel", "environment", "fis", "geology"])
+def test_enabled_adapter_stages_eligible_posts_once(site, tmp_path, faculty_fetcher, sample, raw, wp_response):
     adapter = ADAPTERS[site]()
     fetcher = faculty_fetcher
     settings = pipeline.config.SITES[site]
     assert settings["enabled"]
     fetcher.sitemap_url = settings["sitemap_url"]
 
-    if site == "fetel":
-        item = json.loads(sample("fetel-post.json"))
-        fetcher.get_response.return_value = Mock(
-            headers={}, json=Mock(return_value=[item, dict(item, link=item["link"] + "old/", modified=None)])
-        )
+    if site in ("fetel", "environment", "fis", "geology"):
+        item = json.loads(sample(f"{site}-post.json"))
+
+        def respond(url):
+            if "/pages/" in url:
+                return wp_response({"content": {"rendered": sample("geology-list.html")}})
+            return wp_response([item.copy(), dict(item, link=item["link"] + "/old/", modified=None)])
+
+        fetcher.get_response.side_effect = respond
     else:
         def get(url, **kwargs):
             if url == fetcher.sitemap_url:
@@ -45,3 +48,11 @@ def test_enabled_adapter_stages_eligible_posts_once(site, tmp_path, faculty_fetc
         again = pipeline.run_with_stats(adapter, fetcher, connection, str(tmp_path))
         assert again["fetched"] == again["errors"] == 0
         assert len(db.site_posts(connection, site)) == 1
+        if site == "fis":
+            item["modified"] = "2026-12-14T08:00:00"
+            item["content"] = {"rendered": "<p>Updated</p>"}
+            assert pipeline.run_with_stats(adapter, fetcher, connection, str(tmp_path))["parsed"] == 1
+            updated, = db.site_posts(connection, site)
+            assert updated["body_text"] == "Updated"
+            assert updated["content_hash"] != row["content_hash"]
+            assert json.loads(updated["tags"]) == ["Học bổng", "Tuyển dụng"]
