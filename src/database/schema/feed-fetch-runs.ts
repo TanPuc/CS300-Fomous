@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { clubs } from "./clubs";
@@ -28,6 +29,7 @@ export const feedFetchRuns = pgTable(
       onDelete: "set null",
     }),
     status: feedRunStatusEnum("status").notNull().default("queued"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -43,6 +45,10 @@ export const feedFetchRuns = pgTable(
     index("feed_fetch_runs_triggered_by_idx").on(table.triggeredBy),
     index("feed_fetch_runs_status_idx").on(table.status),
     index("feed_fetch_runs_started_at_idx").on(table.startedAt),
+    uniqueIndex("feed_fetch_runs_site_schedule_unique").on(
+      table.sourceSite,
+      table.scheduledAt,
+    ),
     check(
       "feed_fetch_runs_target_present",
       sql`${table.clubId} IS NOT NULL OR ${table.sourceSite} IS NOT NULL`,

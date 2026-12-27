@@ -2,8 +2,9 @@ import argparse
 import json
 import logging
 import sys
+import time
 from contextlib import closing
-from datetime import datetime, time as dt_time, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from extraction import config as ext_config
@@ -75,18 +76,21 @@ def _update_run_row(
             )
 
 
-def _create_run_row(connection, source_site: str, run_type: str) -> str | None:
+def _create_run_row(
+    connection, source_site: str, run_type: str, scheduled_at: datetime | None = None
+) -> str | None:
     if not db.is_postgres(connection):
         return None
     with connection.transaction():
         with connection.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO feed_fetch_runs (source_site, run_type, status)
-                VALUES (%s, %s, 'running')
+                INSERT INTO feed_fetch_runs (source_site, run_type, status, scheduled_at)
+                VALUES (%s, %s, 'running', %s)
+                ON CONFLICT (source_site, scheduled_at) DO NOTHING
                 RETURNING id
                 """,
-                (source_site, run_type),
+                (source_site, run_type, scheduled_at),
             )
             row = cur.fetchone()
             return str(row["id"]) if row else None
@@ -176,52 +180,56 @@ def execute_run(
         return 1
 
 
-def run_due_checkpoints(connection, limit: int) -> int:
+def run_due_checkpoints(
+    connection, limit: int, *, now: datetime | None = None, since: datetime | None = None
+) -> int:
     if not db.is_postgres(connection):
-        raise RuntimeError("--run-due-checkpoints requires a PostgreSQL DATABASE_URL")
+        raise RuntimeError("Checkpoint scheduling requires a PostgreSQL DATABASE_URL")
 
     zone = ZoneInfo(ret_config.TIMEZONE)
-    now_local = datetime.now(zone)
-    today = now_local.date()
+    now = now.astimezone(zone) if now else datetime.now(zone)
+    start = now - timedelta(minutes=CHECKPOINT_WINDOW_MINUTES)
+    # Include checkpoints crossed while the previous batch was processing.
+    if since is not None:
+        start = min(start, since.astimezone(zone))
 
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT id, fetch_time FROM feed_fetch_checkpoints WHERE is_active = true ORDER BY fetch_time"
+            "SELECT fetch_time FROM feed_fetch_checkpoints WHERE is_active ORDER BY fetch_time"
         )
-        checkpoints = cur.fetchall()
-
-    due = []
-    for cp in checkpoints:
-        raw_time = cp["fetch_time"]
-        cp_time = raw_time if isinstance(raw_time, dt_time) else dt_time.fromisoformat(str(raw_time))
-        scheduled_dt = datetime.combine(today, cp_time, zone)
-        delta = now_local - scheduled_dt
-        if timedelta(0) <= delta <= timedelta(minutes=CHECKPOINT_WINDOW_MINUTES):
-            due.append((cp["id"], scheduled_dt))
-
-    if not due:
-        logger.info("No active checkpoints due in current %d-minute window.", CHECKPOINT_WINDOW_MINUTES)
-        return 0
+        times = [row["fetch_time"] for row in cur.fetchall()]
 
     exit_code = 0
-    for site_name in _enabled_sites("all"):
-        window_start = due[-1][1]
-        with connection.cursor() as cur:
-            cur.execute(
-                """
-                SELECT 1 FROM feed_fetch_runs
-                WHERE source_site = %s AND started_at >= %s
-                LIMIT 1
-                """,
-                (site_name, window_start),
-            )
-            if cur.fetchone():
-                logger.info("Checkpoint run already recorded for %s since %s.", site_name, window_start)
+    day = start.date()
+    while day <= now.date():
+        for fetch_time in times:
+            scheduled_at = datetime.combine(day, fetch_time, zone)
+            if not start <= scheduled_at <= now:
                 continue
-        result = execute_run(connection, site=site_name, mode="full", limit=limit)
-        if result != 0:
-            exit_code = result
+            for site in _enabled_sites("all"):
+                run_id = _create_run_row(connection, site, "full", scheduled_at)
+                if run_id is None:
+                    continue
+                logger.info("Starting %s for %s (run %s)", site, scheduled_at, run_id)
+                if execute_run(connection, site=site, mode="full", limit=limit, run_id=run_id):
+                    exit_code = 1
+        day += timedelta(days=1)
     return exit_code
+
+
+def run_scheduler(target: str, limit: int) -> int:
+    zone = ZoneInfo(ret_config.TIMEZONE)
+    logger.info("Checking daily feed checkpoints every minute (%s)", zone)
+    since = None
+    while True:
+        now = datetime.now(zone)
+        try:
+            with closing(db.init_db(target)) as connection:
+                run_due_checkpoints(connection, limit, now=now, since=since)
+            since = now
+        except Exception:
+            logger.exception("Checkpoint poll failed, retrying in one minute")
+        time.sleep(60)
 
 
 def main() -> int:
@@ -231,7 +239,9 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=ext_config.EXTRACT_LIMIT)
     parser.add_argument("--run-id", help="Existing feed_fetch_runs UUID to update")
     parser.add_argument("--db-url", help="PostgreSQL connection string (defaults to DATABASE_URL)")
-    parser.add_argument("--run-due-checkpoints", action="store_true")
+    schedule = parser.add_mutually_exclusive_group()
+    schedule.add_argument("--run-due-checkpoints", action="store_true", help="Check once and exit")
+    schedule.add_argument("--scheduler", action="store_true", help="Poll daily checkpoints continuously")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -239,6 +249,17 @@ def main() -> int:
     if not target:
         logger.error("Missing DATABASE_URL. Configure .env.local or pass --db-url.")
         return 1
+
+    if args.scheduler or args.run_due_checkpoints:
+        if not db.is_postgres_url(target):
+            parser.error("Scheduling requires a PostgreSQL DATABASE_URL")
+        if args.run_id or args.site != "all" or args.mode != "full":
+            parser.error("Scheduled runs use all enabled sites, full mode and new run IDs")
+    if args.scheduler:
+        try:
+            return run_scheduler(target, max(1, args.limit))
+        except KeyboardInterrupt:
+            return 0
 
     with closing(db.init_db(target)) as connection:
         if args.run_due_checkpoints:
