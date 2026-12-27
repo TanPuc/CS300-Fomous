@@ -356,7 +356,7 @@ export default function AdminFeedReviewQueue({
               value={runSite}
               onChange={(e) => setRunSite(e.currentTarget.value)}
             >
-              <option value="all">All active sites (FBB + HCMUS)</option>
+              <option value="all">All active sites</option>
               {FEED_SOURCE_SITES.filter((s) => s.enabled).map((site) => (
                 <option key={site.key} value={site.key}>
                   {site.label}
@@ -398,7 +398,7 @@ export default function AdminFeedReviewQueue({
             disabled={runBusy || hasActiveRun}
             onClick={() => void handleTriggerRun()}
           >
-            {hasActiveRun ? "Pipeline Running…" : "Run Extraction"}
+            {hasActiveRun ? "Pipeline Running…" : "Run"}
           </button>
 
           <button
