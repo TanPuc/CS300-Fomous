@@ -71,6 +71,13 @@
       "when": 1797800000001,
       "tag": "0009_nullable_event_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798427690483,
+      "tag": "0010_email_digest",
+      "breakpoints": true
     }
   ]
 }

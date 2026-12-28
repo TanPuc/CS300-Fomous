@@ -30,6 +30,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Localhost-only email digest trigger (invoked by `pnpm digest:run`).
+  if (pathname === "/api/cron/email-digest" && request.method === "GET") {
+    return NextResponse.next();
+  }
+
   // Guard /auth/profile in Node (src/app/auth/profile/route.ts) against PostgreSQL status and revocation.
   if (pathname === "/auth/profile") {
     return NextResponse.next();

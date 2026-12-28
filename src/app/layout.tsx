@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import styles from "./layout.module.css";
 
@@ -16,10 +18,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <Analytics />
+<!--     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
         <a className={styles.skipLink} href="#main-content">Skip to main content</a>
-        {children}
+        {children} -->
       </body>
     </html>
   );

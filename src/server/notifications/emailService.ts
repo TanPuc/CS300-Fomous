@@ -51,7 +51,7 @@ function getTransporter(): { transporter: Transporter; from: string } | null {
   const config = getSmtpConfig();
   if (!config.host) return null;
 
-  const signature = `${config.host}|${config.port}|${config.secure}|${config.user}|${config.from}`;
+  const signature = `${config.host}|${config.port}|${config.secure}|${config.user}|${config.pass}|${config.from}`;
   if (!cachedTransporter || cachedTransportSignature !== signature) {
     cachedTransporter = nodemailer.createTransport({
       host: config.host,
@@ -96,6 +96,8 @@ function wrapBrandedEmail(params: {
   eyebrow: string;
   heading: string;
   intro: string;
+  contentHtml?: string;
+  contentText?: string;
   details?: Array<{ label: string; value: string }>;
   highlightBox?: { label: string; body: string; tone?: "info" | "warning" | "danger" };
   ctaLabel?: string;
@@ -148,6 +150,7 @@ function wrapBrandedEmail(params: {
       </div>
       <div style="padding:24px;">
         <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#1f2328;white-space:pre-line;">${escapeHtml(params.intro)}</p>
+        ${params.contentHtml ?? ""}
         ${detailsHtml}
         ${highlightHtml}
         ${ctaHtml}
@@ -164,6 +167,9 @@ function wrapBrandedEmail(params: {
     "",
     params.intro,
   ];
+  if (params.contentText) {
+    lines.push("", params.contentText);
+  }
   if (params.details && params.details.length > 0) {
     lines.push("");
     for (const item of params.details) {
@@ -409,6 +415,90 @@ export function buildClubMemberAddedEmail(params: {
     ],
     ctaLabel: "View Club Page",
     ctaPath: `/clubs/${params.clubSlug}`,
+  });
+  return { subject, html, text };
+}
+
+export interface DigestEventItem {
+  id: string;
+  title: string;
+  slug: string;
+  clubName: string;
+  startAt: Date | null;
+  locationSummary: string;
+}
+
+function digestDayKey(date: Date | null): string {
+  if (!date || Number.isNaN(date.getTime())) return "TBA";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function formatDigestDayHeading(key: string): string {
+  if (key === "TBA") return "Date TBA";
+  const [year, month, day] = key.split("-").map(Number);
+  const noonUtc = new Date(Date.UTC(year, month - 1, day, 12));
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(noonUtc);
+}
+
+export function buildEventDigestEmail(params: {
+  recipientName?: string | null;
+  events: DigestEventItem[];
+}): RenderedEmailContent {
+  const count = params.events.length;
+  const subject = `[Fomous Digest] ${count} upcoming campus ${count === 1 ? "event" : "events"}`;
+  const greeting = params.recipientName?.trim()
+    ? `Hi ${params.recipientName.trim()},`
+    : "Hi there,";
+  const intro = `${greeting} Here are the upcoming events in the next 7 days from clubs you follow on Fomous.`;
+
+  const byDay = new Map<string, DigestEventItem[]>();
+  for (const event of params.events) {
+    const key = digestDayKey(event.startAt);
+    const list = byDay.get(key) ?? [];
+    list.push(event);
+    byDay.set(key, list);
+  }
+
+  const htmlSections: string[] = [];
+  const textSections: string[] = [];
+  for (const [dayKey, dayEvents] of byDay) {
+    htmlSections.push(
+      `<div style="margin:18px 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#003f88;">${escapeHtml(formatDigestDayHeading(dayKey))}</div>`,
+    );
+    textSections.push(formatDigestDayHeading(dayKey));
+    for (const event of dayEvents) {
+      const url = resolveActionUrl(`/events/${event.slug}`);
+      htmlSections.push(
+        `<div style="padding:10px 12px;margin:0 0 8px;background:#f8fafc;border:1px solid #e6e8ec;border-radius:8px;">
+          <div style="font-size:14px;font-weight:700;color:#1f2328;"><a href="${escapeHtml(url)}" style="color:#003f88;text-decoration:none;">${escapeHtml(event.title)}</a></div>
+          <div style="margin-top:4px;font-size:12px;color:#505965;">${escapeHtml(event.clubName)} · ${escapeHtml(formatVietnamTimestamp(event.startAt))}</div>
+          <div style="margin-top:2px;font-size:12px;color:#505965;">${escapeHtml(event.locationSummary)}</div>
+        </div>`,
+      );
+      textSections.push(
+        `- ${event.title} (${event.clubName}) — ${formatVietnamTimestamp(event.startAt)} — ${event.locationSummary}\n  ${url}`,
+      );
+    }
+  }
+
+  const { html, text } = wrapBrandedEmail({
+    eyebrow: "Weekly Event Digest",
+    heading: `Upcoming events (${count})`,
+    intro,
+    contentHtml: htmlSections.join(""),
+    contentText: textSections.join("\n"),
+    ctaLabel: "Browse All Events",
+    ctaPath: "/events",
   });
   return { subject, html, text };
 }

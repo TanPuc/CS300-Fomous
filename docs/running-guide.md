@@ -196,6 +196,40 @@ Key routes:
 - `/dashboard` — My Events (registered/past events and Google Calendar sync status; requires sign-in)
 - `/profile` — User profile and account settings (requires sign-in)
 
+### Localhost Email Digest (Mailpit)
+
+The event digest sends one email per eligible subscriber with upcoming published events from their subscribed verified clubs (7-day lookahead, Asia/Ho_Chi_Minh dates). It runs only when triggered locally; there is no scheduler or deployment cron.
+
+1. Start a local catch-all SMTP server with [Mailpit](https://github.com/axllent/mailpit) (Docker required):
+   ```bash
+   docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit
+   ```
+   SMTP listens on `localhost:1025` and the inbox UI is at [http://localhost:8025](http://localhost:8025).
+2. Add these to `.env.local` so `pnpm dev` actually delivers mail instead of only logging it to `email_deliveries`:
+   ```dotenv
+   SMTP_HOST=localhost
+   SMTP_PORT=1025
+   SMTP_SECURE=false
+   APP_BASE_URL=http://localhost:3000
+   ```
+3. With `pnpm dev` and the migrations/seed applied, trigger the digest from another terminal:
+   ```bash
+   pnpm digest:run
+   ```
+   The route `GET /api/cron/email-digest` is idempotent per ICT date (tracked in `email_digest_runs`), so running it twice on the same day returns `skipped: true`. For testing:
+   ```bash
+   pnpm digest:run --date 2026-12-28   # pretend it is that ICT date
+   pnpm digest:run --force             # re-send for today's ICT date
+   ```
+   Inspect sent messages in Mailpit (`http://localhost:8025`) and check `email_deliveries` (`template_type = 'event_digest'`) and `email_digest_runs`.
+4. To run the digest automatically once a day while you keep a terminal open, start the local scheduler instead of (or alongside) calling `pnpm digest:run` manually:
+   ```bash
+   pnpm digest:schedule              # fires daily at 07:00 Asia/Ho_Chi_Minh
+   pnpm digest:schedule --run-now     # fire immediately, then schedule the next 07:00 ICT
+   pnpm digest:schedule --hour 8      # choose a different ICT hour (0-23)
+   ```
+   Press `Ctrl+C` to stop it. It calls the same `/api/cron/email-digest` route, so `pnpm dev` (or `pnpm start`) must be running; duplicate calls on the same ICT date are skipped automatically.
+
 ### Production Build & Start
 
 To test a production build locally:
