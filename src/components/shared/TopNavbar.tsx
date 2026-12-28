@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PROFILE_AVATAR_UPDATED } from "@/lib/profile";
 import { getNavigation, ROLE_LABELS, type AppRole } from "@/lib/rbac";
 import styles from "./TopNavbar.module.css";
@@ -50,9 +50,8 @@ export default function TopNavbar({
     null,
   );
   const profileWrapRef = useRef<HTMLDivElement>(null);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
+  const profileId = useId();
   const summaryRequestedRef = useRef(false);
   const value = onSearchChange ? (searchValue ?? "") : localSearch;
 
@@ -70,7 +69,6 @@ export default function TopNavbar({
     };
     window.addEventListener(PROFILE_AVATAR_UPDATED, refreshAvatar);
     return () => {
-      clearTimeout(closeTimerRef.current);
       window.removeEventListener(PROFILE_AVATAR_UPDATED, refreshAvatar);
     };
   }, []);
@@ -88,6 +86,9 @@ export default function TopNavbar({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setProfileOpen(false);
+        if (profileWrapRef.current?.contains(document.activeElement)) {
+          profileButtonRef.current?.focus();
+        }
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -99,7 +100,6 @@ export default function TopNavbar({
   }, [profileOpen]);
 
   function openProfileCard() {
-    clearTimeout(closeTimerRef.current);
     setProfileOpen(true);
     if (!summaryRequestedRef.current) {
       summaryRequestedRef.current = true;
@@ -111,18 +111,12 @@ export default function TopNavbar({
         })
         .then((data) => {
           if (data) setProfileSummary(data);
+          else summaryRequestedRef.current = false;
         })
         .catch(() => {
           summaryRequestedRef.current = false;
         });
     }
-  }
-
-  function scheduleCloseProfileCard() {
-    clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = setTimeout(() => {
-      setProfileOpen(false);
-    }, 160);
   }
 
   const displayRole = profileSummary?.role ?? role;
@@ -178,7 +172,13 @@ export default function TopNavbar({
               onSearchChange ? (event) => event.preventDefault() : undefined
             }
           >
-            <span className={styles.searchIcon} aria-hidden="true" />
+            {onSearchChange ? (
+              <span className={styles.searchIcon} aria-hidden="true" />
+            ) : (
+              <button className={styles.searchSubmit} type="submit" aria-label="Search the event feed">
+                <span className={styles.searchIcon} aria-hidden="true" />
+              </button>
+            )}
             <input
               type="search"
               name="q"
@@ -197,16 +197,13 @@ export default function TopNavbar({
             <div
               ref={profileWrapRef}
               className={styles.profileWrap}
-              onMouseEnter={openProfileCard}
-              onMouseLeave={scheduleCloseProfileCard}
-              onFocus={openProfileCard}
               onBlur={(event) => {
                 if (
                   !event.currentTarget.contains(
                     event.relatedTarget as Node | null,
                   )
                 ) {
-                  scheduleCloseProfileCard();
+                  setProfileOpen(false);
                 }
               }}
             >
@@ -216,9 +213,8 @@ export default function TopNavbar({
                 prefetch={false}
                 aria-current={currentPath === "/profile" ? "page" : undefined}
                 aria-label="Profile and account settings"
-                aria-expanded={profileOpen}
               >
-                {failedAvatar !== avatarRevision && (
+                {failedAvatar !== avatarRevision ? (
                   <Image
                     key={avatarRevision}
                     src={`/api/profile/avatar?fallback=1&v=${avatarRevision}`}
@@ -228,14 +224,24 @@ export default function TopNavbar({
                     unoptimized
                     onError={() => setFailedAvatar(avatarRevision)}
                   />
-                )}
+                ) : <span aria-hidden="true">{initials || "U"}</span>}
               </Link>
+              <button
+                ref={profileButtonRef}
+                className={styles.profileToggle}
+                type="button"
+                aria-label="Account options"
+                aria-expanded={profileOpen}
+                aria-controls={profileOpen ? profileId : undefined}
+                onClick={() => profileOpen ? setProfileOpen(false) : openProfileCard()}
+              >
+                <span aria-hidden="true" />
+              </button>
 
               {profileOpen && (
                 <div
                   className={styles.profilePopover}
-                  role="dialog"
-                  aria-label="Profile summary"
+                  id={profileId}
                 >
                   <div className={styles.profileHead}>
                     <div className={styles.profileAvatarLg}>

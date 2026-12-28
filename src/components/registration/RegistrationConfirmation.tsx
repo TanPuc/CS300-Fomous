@@ -22,7 +22,7 @@ export function RegistrationConfirmation({
 }: RegistrationConfirmationProps) {
   const canSync = Boolean(event.startIso && event.endIso);
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="p-6">
       <h2 className="text-xl font-bold text-slate-900">
         Confirm your registration
       </h2>
@@ -81,9 +81,10 @@ export function RegistrationConfirmation({
       )}
 
       {/* Actions */}
-      <div className="mt-6 flex flex-col items-end gap-2.5">
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
+          data-initial-focus
           onClick={onCancel}
           disabled={isSubmitting}
           className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
@@ -96,7 +97,7 @@ export function RegistrationConfirmation({
             type="button"
             onClick={onRegisterWithSync}
             disabled={isSubmitting}
-            className="rounded-lg bg-[#0B4F9F] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#093E7D] disabled:opacity-50"
+            className="rounded-lg bg-[var(--fomous-blue)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--fomous-blue-hover)] disabled:opacity-50"
           >
             {isSubmitting
               ? 'Processing...'
@@ -110,9 +111,11 @@ export function RegistrationConfirmation({
           type="button"
           onClick={onRegisterWithoutSync}
           disabled={isSubmitting}
-          className="pr-2 pt-1 text-xs font-semibold text-[#0B4F9F] hover:underline disabled:opacity-50"
+          className={canSync
+            ? "rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-[var(--fomous-blue)] hover:bg-slate-50 disabled:opacity-50"
+            : "rounded-lg bg-[var(--fomous-blue)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)] disabled:opacity-50"}
         >
-          {canSync ? "Register without sync" : "Register"}
+          {isSubmitting ? "Registering…" : canSync ? "Register without sync" : "Register"}
         </button>
       </div>
     </div>

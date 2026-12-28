@@ -5,11 +5,12 @@ import { loginHref } from "./lib/rbac";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Assets shared by the public discovery, calendar, and account pages.
+  // Public assets and Vercel's managed analytics endpoints.
   if (
     pathname === "/bn2-1.jpg" ||
     pathname.startsWith("/fonts/") ||
-    pathname.startsWith("/fomous-icons/")
+    pathname.startsWith("/fomous-icons/") ||
+    pathname.startsWith("/_vercel/insights/")
   ) {
     return NextResponse.next();
   }
@@ -27,6 +28,11 @@ export async function middleware(request: NextRequest) {
 
   // The avatar handler reads and validates the session in Node without rolling it on image requests.
   if (pathname === "/api/profile/avatar" && request.method === "GET") {
+    return NextResponse.next();
+  }
+
+  // Localhost-only email digest trigger (invoked by `pnpm digest:run`).
+  if (pathname === "/api/cron/email-digest" && request.method === "GET") {
     return NextResponse.next();
   }
 

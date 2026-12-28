@@ -2,6 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
+import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -11,44 +12,77 @@ import { seedAdmin, adminSessions } from "./seed-admin.mjs";
 import { seedCalendar } from "./seed-calendar.mjs";
 import { seedProfile, profileSessions } from "./seed-profile.mjs";
 
-// Each invocation owns a new container and its randomized host port.
+// Each invocation owns a fresh database and an available app port.
 const profileRun = process.argv.includes("--profile");
 const adminRun = process.argv.includes("--admin");
 const gridRun = process.argv.includes("--grid");
-const suite = adminRun ? "admin" : profileRun ? "profile" : gridRun ? "grid" : "calendar";
+const systemRun = process.argv.includes("--system");
+const suite = systemRun ? "system" : adminRun ? "admin" : profileRun ? "profile" : gridRun ? "grid" : "calendar";
 const suites = {
   calendar: {
-    port: 3000,
     spec: "event-calendar",
     seed: seedCalendar,
     readyPath: "/api/events/calendar?date=2026-12-07&view=day",
   },
   profile: {
-    port: 3229,
     spec: "profile",
     seed: seedProfile,
     readyPath: "/profile",
   },
   admin: {
-    port: 3230,
     spec: "admin",
     seed: seedAdmin,
     readyPath: "/admin",
   },
-  grid: { port: 3231, spec: "event-grid", readyPath: "/events" },
+  grid: { spec: "event-grid", readyPath: "/events" },
+  system: { spec: "system", readyPath: "/api/events" },
 };
-const { port, spec, seed, readyPath } = suites[suite];
+const { spec, seed, readyPath } = suites[suite];
 const specPattern = `tests/cypress/e2e/${spec}/*.cy.ts`;
 const name = `fomous-${suite}-${randomUUID()}`;
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", windowsHide: true }).trim();
-const baseUrl = `http://localhost:${port}`;
+const appHost = "127.0.0.1";
+const portReservation = createServer();
+portReservation.listen(0, appHost);
+await once(portReservation, "listening");
+const { port } = portReservation.address();
+const baseUrl = `http://${appHost}:${port}`;
 const password = randomUUID();
 const authSecret =
   randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+const testAuth = {
+  APP_BASE_URL: baseUrl,
+  AUTH0_DOMAIN: "calendar.example.test",
+  AUTH0_CLIENT_ID: "calendar-test",
+  AUTH0_CLIENT_SECRET: "calendar-test",
+  AUTH0_SECRET: authSecret,
+};
+const systemEnvironment = systemRun ? {
+  DEFAULT_ADMIN_EMAIL: "",
+  NEXT_PUBLIC_APP_URL: baseUrl,
+  NEXT_PUBLIC_API_BASE_URL: "",
+  SMTP_HOST: "",
+  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_SECRET: "",
+} : {};
+
 let server;
 let created = false;
 try {
+  if (systemRun && process.argv.includes("--build")) {
+    execFileSync(process.execPath, ["node_modules/next/dist/bin/next", "build", "--webpack"], {
+      env: {
+        ...process.env,
+        ...testAuth,
+        ...systemEnvironment,
+        DATABASE_URL: "postgresql://system:unused@127.0.0.1:1/system_build",
+      },
+      stdio: "inherit",
+      windowsHide: true,
+    });
+  }
+
   docker(
     "run",
     "-d",
@@ -86,13 +120,16 @@ try {
     await pool.end();
   }
 
+  const portReleased = once(portReservation, "close");
+  portReservation.close();
+  await portReleased;
   server = spawn(
     process.execPath,
     [
       "node_modules/next/dist/bin/next",
       "start",
       "-H",
-      "127.0.0.1",
+      appHost,
       "-p",
       String(port),
     ],
@@ -101,12 +138,14 @@ try {
       windowsHide: true,
       env: {
         ...process.env,
+        ...testAuth,
+        ...systemEnvironment,
         DATABASE_URL: databaseUrl,
-        APP_BASE_URL: baseUrl,
-        AUTH0_DOMAIN: "calendar.example.test",
-        AUTH0_CLIENT_ID: "calendar-test",
-        AUTH0_CLIENT_SECRET: "calendar-test",
-        AUTH0_SECRET: authSecret,
+        ...(systemRun && {
+          HTTP_PROXY: "http://127.0.0.1:1",
+          HTTPS_PROXY: "http://127.0.0.1:1",
+          NO_PROXY: "localhost,127.0.0.1",
+        }),
       },
     },
   );
@@ -118,7 +157,7 @@ try {
     if (
       adminRun || profileRun
         ? ready?.status === 307
-        : gridRun
+        : gridRun || systemRun
           ? ready?.ok
           : ready?.ok &&
             (await ready.json()).data.some((event) => event.slug === "robot-lab")
@@ -129,11 +168,13 @@ try {
   }
   process.env.DATABASE_URL = databaseUrl;
   process.env.AUTH0_SECRET = authSecret;
+  if (systemRun) process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL = databaseUrl;
   const specFlag = process.argv.indexOf("--spec");
   const result = await cypress.run({
     config: {
       baseUrl,
       specPattern,
+      screenshotsFolder: `tests/cypress/artifacts/screenshots/${suite}`,
     },
     ...(adminRun && {
       env: { adminSessions: await adminSessions(authSecret) },
@@ -165,6 +206,7 @@ try {
     }
   }
 } finally {
+  if (portReservation.listening) portReservation.close();
   if (server && server.exitCode === null) {
     const closed = once(server, "exit");
     server.kill();

@@ -23,6 +23,7 @@ import {
   buildClubAnnouncementEmail,
   buildClubMemberAddedEmail,
   buildClubStatusEmail,
+  buildEventDigestEmail,
   buildEventCancelledEmail,
   buildEventPublishedEmail,
   buildEventUpdatedEmail,
@@ -238,5 +239,42 @@ describe("emailService", () => {
     expect(announcement.subject).toBe("[IT Club] Venue Shift");
     expect(announcement.text).toContain("Related Event: Git Bootcamp");
     expect(announcement.text).toContain("/events/git-bootcamp");
+  });
+
+  it("renders a grouped event digest with escaped fields and per-event links", () => {
+    const digest = buildEventDigestEmail({
+      recipientName: "Minh <Student>",
+      events: [
+        {
+          id: "e1",
+          title: "AI & Data <Bootcamp>",
+          slug: "ai-bootcamp",
+          clubName: "Coding & AI Club",
+          startAt: new Date("2026-12-29T02:00:00Z"), // 09:00 ICT
+          locationSummary: "Hall A · 1st floor",
+        },
+        {
+          id: "e2",
+          title: "Career Q&A",
+          slug: "career-qa",
+          clubName: "Career Club",
+          startAt: new Date("2026-12-29T05:00:00Z"), // 12:00 ICT
+          locationSummary: "Online",
+        },
+      ],
+    });
+
+    expect(digest.subject).toBe("[Fomous Digest] 2 upcoming campus events");
+    expect(digest.text).toContain("Hi Minh <Student>,");
+    expect(digest.text).toContain("AI & Data <Bootcamp> (Coding & AI Club)");
+    expect(digest.text).toContain("/events/ai-bootcamp");
+    expect(digest.text).toContain("/events/career-qa");
+    expect(digest.html).toContain("AI &amp; Data &lt;Bootcamp&gt;");
+    expect(digest.html).toContain("Minh &lt;Student&gt;");
+    expect(digest.html).toContain("/events/ai-bootcamp");
+    expect(digest.html.indexOf("AI &amp; Data")).toBeLessThan(
+      digest.html.indexOf("Career Q&amp;A"),
+    );
+    expect(digest.text).toContain("Browse All Events");
   });
 });

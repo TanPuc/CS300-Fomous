@@ -767,6 +767,10 @@
   .workbenchWrap {
     padding: 12px 14px 24px;
   }
+  .workbenchBar,
+  .decisionBar {
+    position: static;
+  }
   .opsControls,
   .metaGrid,
   .editorTwoCol {

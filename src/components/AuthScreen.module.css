@@ -10,7 +10,7 @@
   min-height: 100svh;
   color: var(--auth-ink);
   background: #fff;
-  font-family: var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--fomous-font);
 }
 
 .story {
@@ -107,10 +107,6 @@
   line-height: 1.45;
 }
 
-.wordmark span {
-  color: var(--auth-blue);
-}
-
 .intro {
   margin: 12px 0 20px;
   color: var(--auth-muted);
@@ -160,7 +156,7 @@
 
 .input:focus-visible {
   border-color: var(--auth-blue);
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
@@ -276,6 +272,17 @@
   text-underline-offset: 3px;
 }
 
+.browseLink {
+  display: block;
+  width: fit-content;
+  margin: 8px auto 0;
+  padding: 8px;
+  color: var(--auth-blue);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .securityNote {
   margin: 20px 0 0;
   padding: 12px 14px;
@@ -309,7 +316,7 @@
 .primaryButton:focus-visible,
 .googleButton:focus-visible,
 .registerPrompt a:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 3px;
 }
 

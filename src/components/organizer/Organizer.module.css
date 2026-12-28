@@ -4,7 +4,7 @@
   flex-direction: column;
   background: #fafafa;
   color: #1f2328;
-  font-family: "Be Vietnam Pro", var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--fomous-font);
 }
 
 .main {
@@ -963,6 +963,18 @@
   border-bottom: 0;
 }
 
+.eventActions {
+  --event-action-width: 5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.eventActions > .button {
+  flex: 0 0 var(--event-action-width);
+  min-height: 2.75rem;
+}
+
 .thumb {
   width: 68px;
   height: 40px;
@@ -1021,22 +1033,8 @@
 }
 
 /* Modal dialogs */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(15, 23, 42, 0.52);
-}
-
 .dialog {
-  width: 100%;
   max-width: 500px;
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
   background: #ffffff;
   border: 1px solid #d8dce2;
   border-radius: 14px;
@@ -1098,6 +1096,14 @@
   }
   .diffRow {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width > 820px) {
+  .table .eventActions {
+    display: grid;
+    grid-template-columns: repeat(2, var(--event-action-width));
+    width: max-content;
   }
 }
 

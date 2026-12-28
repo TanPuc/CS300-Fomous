@@ -7,6 +7,7 @@ import { useTagSubscriptions } from "@/hooks/useTagSubscriptions";
 import type { EventSortOption } from "@/lib/events/types";
 import type { AppRole } from "@/lib/rbac";
 import EventCalendar from "../calendar/EventCalendar";
+import ClearFiltersButton from "../shared/ClearFiltersButton";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import { SubscriptionToast } from "../subscriptions/SubscriptionToast";
@@ -28,6 +29,12 @@ type EventGridProps = {
 
 const PAGE_SIZE = 8;
 const SKELETON_COUNT = 8;
+const periods = [
+  { value: "upcoming", label: "Upcoming" },
+  { value: "happening_now", label: "Happening Now" },
+  { value: "archived", label: "Past" },
+  { value: "all", label: "All" },
+] as const;
 
 export default function EventGrid({
   role = "guest",
@@ -149,7 +156,7 @@ export default function EventGrid({
         }}
       />
 
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <div className={styles.toolbar}>
           <div className={styles.headingGroup}>
             <h1>Discover events</h1>
@@ -223,7 +230,6 @@ export default function EventGrid({
               clubs={clubs}
               tag={tag}
               dateWindow={dateWindow}
-              period={period}
               club={club}
               drlOnly={drlOnly}
               isLoadingOptions={isLoadingFilterOptions}
@@ -235,7 +241,6 @@ export default function EventGrid({
                 setDateWindow(value);
                 setPage(1);
               }}
-              onPeriodChange={changePeriod}
               onClubChange={(value) => {
                 setClub(value);
                 setPage(1);
@@ -247,51 +252,21 @@ export default function EventGrid({
               onClear={clearFilters}
             />
 
-            <div
-              className={styles.statusTabs}
-              role="tablist"
-              aria-label="Event time period"
-            >
-              <button
-                className={
-                  period === "upcoming"
-                    ? styles.statusTabActive
-                    : styles.statusTab
-                }
-                type="button"
-                role="tab"
-                aria-selected={period === "upcoming"}
-                onClick={() => changePeriod("upcoming")}
-              >
-                Upcoming
-              </button>
-              <button
-                className={
-                  period === "happening_now"
-                    ? styles.statusTabActive
-                    : styles.statusTab
-                }
-                type="button"
-                role="tab"
-                aria-selected={period === "happening_now"}
-                onClick={() => changePeriod("happening_now")}
-              >
-                <span className={styles.liveDot} aria-hidden="true" />
-                Happening Now
-              </button>
-              <button
-                className={
-                  period === "archived"
-                    ? styles.statusTabActive
-                    : styles.statusTab
-                }
-                type="button"
-                role="tab"
-                aria-selected={period === "archived"}
-                onClick={() => changePeriod("archived")}
-              >
-                Past
-              </button>
+            <div className={styles.resultsToolbar}>
+              <div className={styles.statusTabs} role="group" aria-label="Event time period">
+                {periods.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    className={period === value ? styles.statusTabActive : styles.statusTab}
+                    type="button"
+                    aria-pressed={period === value}
+                    onClick={() => changePeriod(value)}
+                  >
+                    {value === "happening_now" && <span className={styles.liveDot} aria-hidden="true" />}
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className={styles.sortWrap}>
                 <label className={styles.sortControl}>
                   <span>Sort</span>
@@ -375,9 +350,7 @@ export default function EventGrid({
             <span className={styles.emptyMark} aria-hidden="true" />
             <h2>No events found</h2>
             <p>Try removing a filter or switching time periods to see more events.</p>
-            <button type="button" onClick={clearFilters}>
-              Clear filters
-            </button>
+            <ClearFiltersButton onClick={clearFilters} />
           </section>
         )}
 

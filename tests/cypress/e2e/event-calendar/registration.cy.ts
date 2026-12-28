@@ -26,7 +26,7 @@ it("requires sign-in for upcoming events and closes past or deadline-passed even
   preview().contains("Upcoming").should("be.visible");
   preview().contains("button", "Register").should("not.be.disabled").click();
   cy.contains("h2", "Sign in to register").should("be.visible");
-  cy.get("body").type("{esc}");
+  cy.press(Cypress.Keyboard.Keys.ESC);
   cy.contains("h2", "Sign in to register").should("not.exist");
 
   openEvent("career-seminar");
@@ -56,7 +56,7 @@ it("registers a signed-in student and persists registration and cancellation", (
     expect(response?.body).to.deep.equal({ registered: true, syncStatus: "SKIPPED" });
   });
   cy.contains("h2", "You're registered").should("be.visible");
-  cy.get("body").type("{esc}");
+  cy.press(Cypress.Keyboard.Keys.ESC);
 
   cy.reload();
   cy.contains("label", "My registered events only").find('[role="switch"]').check();

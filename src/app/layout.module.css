@@ -1,0 +1,14 @@
+.skipLink {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--fomous-blue);
+  color: #fff;
+}
+
+.skipLink:not(:focus) {
+  clip-path: inset(50%);
+}

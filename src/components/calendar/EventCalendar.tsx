@@ -18,6 +18,7 @@ import { toRegistrationEvent } from "@/lib/events/registration";
 import type { EventTagDto } from "@/lib/events/types";
 import type { RegistrationStep } from "@/types/registration";
 import type { AppRole } from "@/lib/rbac";
+import ClearFiltersButton from "../shared/ClearFiltersButton";
 import TopNavbar from "../shared/TopNavbar";
 import SiteFooter from "../shared/SiteFooter";
 import { RegistrationFlowModal } from "../registration/RegistrationFlowModal";
@@ -84,6 +85,7 @@ export default function EventCalendar({
   const [cancellingEventId, setCancellingEventId] = useState<string | null>(
     null,
   );
+  const [registrationError, setRegistrationError] = useState("");
   const [manualModalEvent, setManualModalEvent] =
     useState<CalendarEvent | null>(null);
   const [oauthReturn, setOauthReturn] = useState<{
@@ -203,15 +205,18 @@ export default function EventCalendar({
   }
 
   async function handleUnregister(eventId: string) {
+    if (cancellingEventId) return;
     setCancellingEventId(eventId);
+    setRegistrationError("");
     try {
       const res = await fetch(
         `/api/events/register?eventId=${encodeURIComponent(eventId)}`,
         { method: "DELETE" },
       );
-      if (res.ok) {
-        markUnregistered(eventId);
-      }
+      if (!res.ok) throw new Error("Cancellation request failed");
+      markUnregistered(eventId);
+    } catch {
+      setRegistrationError("We couldn’t confirm the cancellation. Try again.");
     } finally {
       setCancellingEventId(null);
     }
@@ -289,21 +294,22 @@ export default function EventCalendar({
             ›
           </button>
         </div>
-        <div className={styles.legendRow}>
-          <div className={styles.legend}>
-            <span>Legend:</span>
-            {Object.entries(COLORS).map(([label, color]) => (
-              <span key={label}>
-                <i style={{ background: color }} />
-                {label}
-              </span>
-            ))}
-          </div>
+        <div className={styles.segmented} role="group" aria-label="Calendar period">
+          {(["month", "week", "day"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={view === option}
+              onClick={() => update({ view: option })}
+            >
+              {option}
+            </button>
+          ))}
         </div>
       </div>
       <div className={styles.legendRow}>
         <div className={styles.legend}>
-          <span>Legend</span>
+          <span>Legend:</span>
           {Object.entries(COLORS).map(([label, color]) => (
             <span key={label}>
               <i style={{ background: color }} />
@@ -311,7 +317,7 @@ export default function EventCalendar({
             </span>
           ))}
           <span>
-            <b className={styles.warning}>!</b> Overlaps another event
+            <b className={styles.warning}>!</b> Overlaps
           </span>
         </div>
         {isAuthenticated && (
@@ -350,6 +356,7 @@ export default function EventCalendar({
           <button
             key={slug}
             type="button"
+            className={styles.filterButton}
             aria-label={"Remove " + slug}
             onClick={() => toggle(slug)}
           >
@@ -357,13 +364,12 @@ export default function EventCalendar({
           </button>
         ))}
         {selected.length > 0 && (
-          <button type="button" onClick={() => update({ tags: [] })}>
-            Clear filters
-          </button>
+          <ClearFiltersButton onClick={() => update({ tags: [] })} />
         )}
         {query && (
           <button
             type="button"
+            className={styles.filterButton}
             onClick={() => {
               onClearQuery?.();
               update({ q: "" });
@@ -384,6 +390,7 @@ export default function EventCalendar({
       ) : (
         loaded && !visible.length && <p className={styles.notice}>{empty}</p>
       )}
+      {registrationError && <p className={styles.notice} role="alert">{registrationError}</p>}
       <CalendarGrid
         key={[key, query, registeredOnly ? "reg" : "all", ...selected].join(
           "|",
@@ -438,7 +445,7 @@ export default function EventCalendar({
         searchValue={query}
         onSearchChange={(q) => update({ q }, true)}
       />
-      <main className={styles.main}>{calendarBody}</main>
+      <main id="main-content" tabIndex={-1} className={styles.main}>{calendarBody}</main>
       <SiteFooter />
       <SubscriptionToast toast={toast} onDismiss={dismissToast} />
     </div>

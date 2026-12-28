@@ -61,6 +61,7 @@ describe("migrations and schema", () => {
       "club_memberships",
       "clubs",
       "email_deliveries",
+      "email_digest_runs",
       "event_audit_logs",
       "event_registrations",
       "event_resources",

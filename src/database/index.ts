@@ -8,6 +8,7 @@ export * from "./repositories/club-audit-logs";
 export * from "./repositories/club-memberships";
 export * from "./repositories/clubs";
 export * from "./repositories/email-deliveries";
+export * from "./repositories/email-digest-runs";
 export * from "./repositories/event-audit-logs";
 export * from "./repositories/event-registrations";
 export * from "./repositories/event-resources";

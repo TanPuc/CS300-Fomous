@@ -52,7 +52,7 @@ export function expectResultCount(total: number, expectedSlugs?: string[]) {
   }
 }
 
-export const tab = (name: string) => cy.contains('[role="tab"]', name);
+export const tab = (name: string) => cy.contains('[aria-label="Event time period"] button', name);
 
 export const filterSelect = (label: string) =>
   cy.contains("section[aria-label='Filter events'] label", label).find("select");

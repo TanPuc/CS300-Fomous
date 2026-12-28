@@ -23,7 +23,7 @@ export default async function AdminFeedReviewDetailPage({
       <TopNavbar role={role} />
       <Suspense
         fallback={
-          <main className={styles.workbenchWrap}>
+          <main id="main-content" tabIndex={-1} className={styles.workbenchWrap}>
             <p role="status" className="py-10 text-center text-sm text-[#505965]">
               Loading review workbench…
             </p>
