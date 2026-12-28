@@ -1,6 +1,6 @@
 # Cypress coverage for the Fomous test cases
 
-Run `pnpm test:e2e:system` with Docker running. Use the existing `test:e2e:grid`, `test:e2e:calendar`, `test:e2e:admin`, and `test:e2e:profile` commands for related cases. The new test titles identify workbook case IDs and can reference multiple cases when one check supplies evidence for each.
+Run `pnpm test:e2e` with Docker running to exercise all five suites. Use `pnpm test:e2e:system` for the System cases alone or the named Grid, Calendar, Admin, and Profile commands for their respective suites. Test titles identify workbook case IDs and can reference multiple cases when one check supplies evidence for each.
 
 | Area | Workbook case IDs | Specs |
 | --- | --- | --- |

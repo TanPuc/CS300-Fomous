@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test:e2e": "cypress run",
+    "test:e2e": "node tests/cypress/run-all.mjs",
     "test:e2e:open": "cypress open",
     "test:e2e:grid": "next build --webpack && node tests/cypress/run-calendar.mjs --grid",
     "test:e2e:calendar": "next build --webpack && node tests/cypress/run-calendar.mjs",

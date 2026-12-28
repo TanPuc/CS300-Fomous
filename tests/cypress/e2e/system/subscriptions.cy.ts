@@ -1,5 +1,25 @@
 import { action, eventPath, signIn, systemFixture, type SystemFixture } from "../../support/system";
 
+function stubSubscriptionLogin() {
+  cy.intercept(
+    { method: "GET", pathname: "/auth/login", query: { returnTo: /^\/subscriptions\?/ } },
+    { headers: { "content-type": "text/html" }, body: "<h1>Auth0 test handoff</h1>" },
+  );
+}
+
+function expectSubscriptionHandoff(tab: "clubs" | "tags", pending: "pendingClub" | "pendingTag", id: string) {
+  cy.contains("h1", /^Auth0 test handoff$/).should("be.visible");
+  cy.location().should(({ origin, pathname, search }) => {
+    expect(pathname).to.equal("/auth/login");
+    const target = new URLSearchParams(search).get("returnTo");
+    expect(target, "subscription return path").to.be.a("string");
+    const returnUrl = new URL(target!, origin);
+    expect(returnUrl.pathname).to.equal("/subscriptions");
+    expect(returnUrl.searchParams.get("tab")).to.equal(tab);
+    expect(returnUrl.searchParams.get(pending)).to.equal(id);
+  });
+}
+
 describe("Subscriptions and student notifications", () => {
   let fixture: SystemFixture;
   const clubRow = () => cy.get(`a[aria-label="${fixture.club.name} profile"]`).closest("li");
@@ -43,18 +63,10 @@ describe("Subscriptions and student notifications", () => {
   });
 
   it("UC10-UI05 preserves the requested club at the Auth0 handoff", () => {
-    cy.intercept({ method: "GET", pathname: "/auth/login" }, {
-      headers: { "content-type": "text/html" },
-      body: "<h1>Auth0 test handoff</h1>",
-    }).as("login");
+    stubSubscriptionLogin();
     cy.visit("/subscriptions");
     clubRow().contains("button", /^Follow$/).click();
-    cy.wait("@login").then(({ request }) => {
-      const target = new URL(request.url).searchParams.get("returnTo");
-      const returnUrl = new URL(target!, request.url);
-      expect(returnUrl.pathname).to.equal("/subscriptions");
-      expect(returnUrl.searchParams.get("pendingClub")).to.equal(fixture.club.id);
-    });
+    expectSubscriptionHandoff("clubs", "pendingClub", fixture.club.id);
   });
 
   it("UC11-UI01/02/05 / SX04-04 persists tag follow state and independent email settings", () => {
@@ -88,18 +100,10 @@ describe("Subscriptions and student notifications", () => {
   });
 
   it("UC11-UI04 preserves the requested tag at the Auth0 handoff", () => {
-    cy.intercept({ method: "GET", pathname: "/auth/login" }, {
-      headers: { "content-type": "text/html" },
-      body: "<h1>Auth0 test handoff</h1>",
-    }).as("login");
+    stubSubscriptionLogin();
     cy.visit("/subscriptions?tab=tags");
     tagFollow("Follow").click();
-    cy.wait("@login").then(({ request }) => {
-      const target = new URL(request.url).searchParams.get("returnTo");
-      const returnUrl = new URL(target!, request.url);
-      expect(returnUrl.pathname).to.equal("/subscriptions");
-      expect(returnUrl.searchParams.get("pendingTag")).to.equal(fixture.tag.id);
-    });
+    expectSubscriptionHandoff("tags", "pendingTag", fixture.tag.id);
   });
 
   it("UC11-UI01 / SX05-03 delivers one in-app event alert to a follower", () => {

@@ -5,11 +5,12 @@ import { loginHref } from "./lib/rbac";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Assets shared by the public discovery, calendar, and account pages.
+  // Public assets and Vercel's managed analytics endpoints.
   if (
     pathname === "/bn2-1.jpg" ||
     pathname.startsWith("/fonts/") ||
-    pathname.startsWith("/fomous-icons/")
+    pathname.startsWith("/fomous-icons/") ||
+    pathname.startsWith("/_vercel/insights/")
   ) {
     return NextResponse.next();
   }

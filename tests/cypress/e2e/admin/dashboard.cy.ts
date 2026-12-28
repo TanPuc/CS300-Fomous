@@ -35,6 +35,9 @@ describe("Admin Dashboard and user authorization", () => {
     cy.env<{ adminSessions: Record<string, string> }>(["adminSessions"], {
       log: false,
     }).then(({ adminSessions }) => {
+      if (!adminSessions) {
+        throw new Error("Admin Cypress fixtures are missing. Run pnpm test:e2e:admin.");
+      }
       sessions = adminSessions;
     });
   });
