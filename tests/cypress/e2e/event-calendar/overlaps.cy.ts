@@ -5,7 +5,10 @@ it("UC05-UI01 identifies overlapping events and the Month legend", () => {
   for (const slug of ["robot-lab", "career-seminar"]) {
     block(slug).find('[aria-label="Overlaps another event"]').should("be.visible");
   }
-  cy.contains("span", "Overlaps another event").should("be.visible");
+  cy.contains("span", /^Legend:$/)
+    .parent()
+    .contains("span", /\bOverlaps$/)
+    .should("be.visible");
 });
 
 it("UC05-UI02/03 flags true intersections before filters and excludes events sharing an endpoint", () => {

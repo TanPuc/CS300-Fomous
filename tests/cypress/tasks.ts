@@ -1226,13 +1226,14 @@ export async function mintAdminTestSession(input: {
   email: string;
   name: string;
   offsetSeconds?: number;
-}): Promise<string> {
+}): Promise<{ cookie: string; loginAt: string }> {
   const secret = process.env.AUTH0_SECRET;
   if (!secret) {
     throw new Error("AUTH0_SECRET is not set.");
   }
   const nowSec = Math.floor(Date.now() / 1000);
-  return generateSessionCookie(
+  const createdAt = nowSec + (input.offsetSeconds ?? 5);
+  const cookie = await generateSessionCookie(
     {
       user: {
         sub: input.sub,
@@ -1246,9 +1247,10 @@ export async function mintAdminTestSession(input: {
       },
       internal: {
         sid: `fresh-${nowSec}`,
-        createdAt: nowSec + (input.offsetSeconds ?? 5),
+        createdAt,
       },
     },
     { secret },
   );
+  return { cookie, loginAt: new Date(createdAt * 1000).toISOString() };
 }

@@ -10,6 +10,26 @@ function useSessionCookie(key: "admin" | "secondAdmin" | "student") {
   });
 }
 
+function expectLogoutRedirect(noticePath: "/account-suspended" | "/session-expired") {
+  // Check the top-level navigation. Prefetch requests can also hit the logout stub.
+  cy.location().should(({ origin, pathname, search }) => {
+    expect(pathname).to.equal("/auth/logout");
+    expect(new URLSearchParams(search).get("returnTo")).to.equal(
+      new URL(noticePath, origin).href,
+    );
+  });
+}
+
+function clearSessionOnLogoutPage() {
+  // The logout stub leaves the cookie in place. Clear it before a notice can
+  // prefetch links and refresh the old session cookie.
+  cy.location("pathname").should("eq", "/auth/logout");
+  cy.clearCookie("__session");
+  cy.request({ url: "/auth/profile", failOnStatusCode: false })
+    .its("status")
+    .should("eq", 401);
+}
+
 describe("Admin Dashboard and user authorization", () => {
   before(() => {
     cy.env<{ adminSessions: Record<string, string> }>(["adminSessions"], {
@@ -214,27 +234,17 @@ describe("Admin Dashboard and user authorization", () => {
       .should("eq", 403);
     cy.intercept({ method: "GET", pathname: "/auth/logout" }, {
       statusCode: 200,
-      headers: { "cache-control": "no-store" },
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8",
+      },
       body: "logout intercepted",
-    }).as("suspendedLogout");
+    });
     cy.visit("/profile");
-    cy.wait("@suspendedLogout")
-      .its("request.url")
-      .then((url) => {
-        expect(decodeURIComponent(url)).to.include("/account-suspended");
-      });
+    expectLogoutRedirect("/account-suspended");
     cy.visit("/events");
-    cy.wait("@suspendedLogout")
-      .its("request.url")
-      .then((url) => {
-        expect(decodeURIComponent(url)).to.include("/account-suspended");
-      });
-    // Clear the cookie on the stub page before notice links can prefetch and roll it.
-    cy.location("pathname").should("eq", "/auth/logout");
-    cy.clearCookie("__session");
-    cy.request({ url: "/auth/profile", failOnStatusCode: false })
-      .its("status")
-      .should("eq", 401);
+    expectLogoutRedirect("/account-suspended");
+    clearSessionOnLogoutPage();
     cy.visit("/account-suspended");
     cy.get('[role="alert"]').should("contain.text", "suspended");
 
@@ -273,34 +283,38 @@ describe("Admin Dashboard and user authorization", () => {
         expect(res.body.error.code).to.equal("SESSION_REVOKED");
       },
     );
-    cy.intercept("GET", "/auth/logout*", {
-      statusCode: 200,
-      body: "logout intercepted",
-    }).as("revokedProfileLogout");
     cy.visit("/profile");
-    cy.wait("@revokedProfileLogout")
-      .its("request.url")
-      .then((url) => {
-        expect(decodeURIComponent(url)).to.include("/session-expired");
-      });
+    expectLogoutRedirect("/session-expired");
+    clearSessionOnLogoutPage();
     cy.visit("/session-expired");
     cy.get('[role="alert"]').should("contain.text", "no longer valid");
 
     // 6. Fresh post-reactivation session succeeds and updates lastLoginAt
-    cy.task<string>("mintAdminTestSession", {
-      sub: "auth0|target-student",
-      email: "target-student@example.test",
-      name: "Target Student",
-      offsetSeconds: 10,
-    }).then((freshCookie) => {
-      cy.setCookie("__session", freshCookie, { log: false });
-      cy.request("/auth/profile").its("status").should("eq", 200);
+    cy.task<{ cookie: string; loginAt: string }>(
+      "mintAdminTestSession",
+      {
+        sub: "auth0|target-student",
+        email: "target-student@example.test",
+        name: "Target Student",
+        offsetSeconds: 10,
+      },
+      { log: false },
+    ).then(({ cookie, loginAt }) => {
+      cy.setCookie("__session", cookie, { log: false });
+      cy.request({ url: "/auth/profile", failOnStatusCode: false }).should(({ status, body }) => {
+        expect(status, "fresh student session status").to.equal(200);
+        expect(body.sub).to.equal("auth0|target-student");
+      });
       cy.visit("/profile");
       cy.get("#fullName").should("have.value", "Target Student");
-    });
 
-    useSessionCookie("admin");
-    cy.visit("/admin?search=22120099");
-    cy.contains("tr", "Target Student").should("not.contain.text", "Never");
+      cy.visit("/auth/logout");
+      clearSessionOnLogoutPage();
+      useSessionCookie("admin");
+      cy.request("/api/admin/users?search=22120099").its("body.items").should((items) => {
+        expect(items).to.have.length(1);
+        expect(items[0].lastLoginAt).to.equal(loginAt);
+      });
+    });
   });
 });
