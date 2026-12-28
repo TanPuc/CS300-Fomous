@@ -27,7 +27,8 @@ describe("Subscriptions and student notifications", () => {
     cy.get(`[role="switch"][aria-label="${verb} ${fixture.tag.name} tag"]`);
 
   beforeEach(() => {
-    systemFixture().then((data) => { fixture = data; });
+    // Keep directory targets ahead of accumulated Other Club and System Club fixtures.
+    systemFixture({ clubNamePrefix: "Club Directory Fixture" }).then((data) => { fixture = data; });
   });
 
   it("UC10-UI01/02 / SX04-03 persists follow, email alerts and confirmed unfollow", () => {

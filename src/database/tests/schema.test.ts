@@ -435,6 +435,14 @@ describe("migrations and schema", () => {
     expect(siteRun.clubId).toBeNull();
     expect(siteRun.sourceSite).toBe("fbb");
 
+    const scheduledAt = inDays(1);
+    const scheduledRun = await createFeedFetchRun({ sourceSite: "fbb", scheduledAt });
+    expect(scheduledRun.scheduledAt).toEqual(scheduledAt);
+    await expectDatabaseError(
+      createFeedFetchRun({ sourceSite: "fbb", scheduledAt }),
+      "23505",
+    );
+
     await expectDatabaseError(
       createFeedFetchRun({ runType: "full" }),
       "23514",
