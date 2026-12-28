@@ -24,7 +24,7 @@
 }
 
 .stretchedLink:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: -3px;
 }
 
@@ -137,7 +137,7 @@
 }
 
 .clubLink:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -176,7 +176,7 @@ a.register:hover {
 }
 
 a.register:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 

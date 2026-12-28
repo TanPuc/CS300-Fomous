@@ -53,6 +53,7 @@ export default function ClubProfileView({
     () => new Set(initialRegisteredEventIds),
   );
   const [isMutatingClub, setIsMutatingClub] = useState(false);
+  const [unfollowError, setUnfollowError] = useState("");
   const [isUnsubscribeOpen, setIsUnsubscribeOpen] = useState(false);
   const pendingClubHandledRef = useRef(false);
 
@@ -104,6 +105,7 @@ export default function ClubProfileView({
     }
 
     if (club.isSubscribed) {
+      setUnfollowError("");
       setIsUnsubscribeOpen(true);
       return;
     }
@@ -132,6 +134,7 @@ export default function ClubProfileView({
   const handleConfirmUnsubscribe = async () => {
     if (isMutatingClub) return;
     setIsMutatingClub(true);
+    setUnfollowError("");
     try {
       const res = await unsubscribeClub(club.id);
       setClub((prev) => ({
@@ -143,10 +146,7 @@ export default function ClubProfileView({
       setIsUnsubscribeOpen(false);
       showToast("success", `Unfollowed ${club.name}.`);
     } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error ? err.message : "Unable to unfollow club.",
-      );
+      setUnfollowError(err instanceof Error ? err.message : "Unable to unfollow club. Try again.");
     } finally {
       setIsMutatingClub(false);
     }
@@ -190,7 +190,7 @@ export default function ClubProfileView({
     <div className={styles.page}>
       <TopNavbar role={role} />
 
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <Link className={styles.backLink} href="/subscriptions">
           ← Back to subscriptions
         </Link>
@@ -332,13 +332,12 @@ export default function ClubProfileView({
 
         <div
           className={styles.tablist}
-          role="tablist"
+          role="group"
           aria-label="Club event lifecycle"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === "upcoming"}
+            aria-pressed={activeTab === "upcoming"}
             className={
               activeTab === "upcoming" ? styles.tabActive : styles.tab
             }
@@ -348,8 +347,7 @@ export default function ClubProfileView({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === "happening_now"}
+            aria-pressed={activeTab === "happening_now"}
             className={
               activeTab === "happening_now" ? styles.tabActive : styles.tab
             }
@@ -359,8 +357,7 @@ export default function ClubProfileView({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === "past"}
+            aria-pressed={activeTab === "past"}
             className={activeTab === "past" ? styles.tabActive : styles.tab}
             onClick={() => setActiveTab("past")}
           >
@@ -433,6 +430,7 @@ export default function ClubProfileView({
         clubName={club.name}
         isSubmitting={isMutatingClub}
         onClose={() => setIsUnsubscribeOpen(false)}
+        error={unfollowError}
         onConfirm={handleConfirmUnsubscribe}
       />
 

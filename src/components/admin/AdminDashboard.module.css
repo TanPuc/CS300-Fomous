@@ -334,22 +334,8 @@
   justify-items: center;
 }
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(15, 23, 42, 0.52);
-}
-
 .dialog {
-  width: 100%;
   max-width: 540px;
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
   background: #fff;
   border: 1px solid #d8dce2;
   border-radius: 14px;
@@ -455,9 +441,171 @@
   flex-wrap: wrap;
 }
 
+.sectionHeading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #1f2328;
+}
+
+.sectionSubtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #505965;
+}
+
+.tagForm {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.tagFormGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.colorControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.colorInput {
+  width: 124px;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatchGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.swatchButton {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgb(31 35 40 / 16%);
+  cursor: pointer;
+  transition: transform 150ms ease-out, border-color 150ms ease-out;
+}
+
+.swatchButton:hover {
+  transform: scale(1.08);
+}
+
+.swatchButtonSelected {
+  border-color: #1f2328;
+  box-shadow: 0 0 0 2px #ffffff inset;
+}
+
+.swatchButton:focus-visible {
+  outline: 3px solid #739fd3;
+  outline-offset: 2px;
+}
+
+.tagFormFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tagPreviewRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #505965;
+}
+
+.tagPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid #d8dce2;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2328;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.tagDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.tagTitleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.badgeSystem {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.usageCell {
+  font-size: 13px;
+  color: #505965;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tagActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tagDialogBody {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.tagDialogTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #1f2328;
+}
+
+.tagDialogText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #505965;
+}
+
+.tagStack {
+  display: grid;
+  gap: 20px;
+}
+
 @media (max-width: 820px) {
   .toolbar,
-  .auditToolbar {
+  .auditToolbar,
+  .tagFormGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

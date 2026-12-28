@@ -87,6 +87,12 @@ export default function OrganizerEventManageView({
   const [resSubmitting, setResSubmitting] = useState(false);
   const [resUploading, setResUploading] = useState(false);
   const [resError, setResError] = useState<string | null>(null);
+  const [editingResId, setEditingResId] = useState<string | null>(null);
+  const [editResType, setEditResType] = useState<EventResourceType>("link");
+  const [editResTitle, setEditResTitle] = useState("");
+  const [editResUrl, setEditResUrl] = useState("");
+  const [editResDesc, setEditResDesc] = useState("");
+  const [editResSaving, setEditResSaving] = useState(false);
   const resourceFileRef = useRef<HTMLInputElement>(null);
 
   // Action dialogs
@@ -201,6 +207,60 @@ export default function OrganizerEventManageView({
       setResError("Network error while adding resource.");
     } finally {
       setResSubmitting(false);
+    }
+  };
+
+  const startEditResource = (res: EventResourceDto) => {
+    setResError(null);
+    setEditingResId(res.id);
+    setEditResType(res.resourceType);
+    setEditResTitle(res.title);
+    setEditResUrl(res.url);
+    setEditResDesc(res.description ?? "");
+  };
+
+  const handleUpdateResource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingResId) return;
+    setResError(null);
+
+    const check = validateEventResourceInput({
+      resourceType: editResType,
+      title: editResTitle,
+      url: editResUrl,
+      description: editResDesc,
+    });
+    if (!check.valid) {
+      setResError(Object.values(check.errors)[0] ?? "Invalid resource.");
+      return;
+    }
+
+    setEditResSaving(true);
+    try {
+      const res = await fetch(
+        `/api/organizer/events/${event.id}/resources/${editingResId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(check.normalized),
+        },
+      );
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) {
+        setResError(body?.error?.message || "Could not update resource.");
+        return;
+      }
+      setResources((prev) =>
+        prev.map((item) =>
+          item.id === editingResId ? (body.data as EventResourceDto) : item,
+        ),
+      );
+      setEditingResId(null);
+      setStatusMessage("Resource updated.");
+    } catch {
+      setResError("Network error while updating resource.");
+    } finally {
+      setEditResSaving(false);
     }
   };
 
@@ -359,18 +419,16 @@ export default function OrganizerEventManageView({
       <section className={styles.card}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-wrap items-start gap-4 min-w-0 flex-1">
-            <div className="h-24 w-44 shrink-0 overflow-hidden rounded-lg bg-[#e5e7eb] grid place-items-center text-xs font-semibold text-[#505965]">
-              {event.bannerUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
+            {event.bannerUrl && (
+              <div className="h-24 w-44 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={event.bannerUrl}
-                  alt={event.title}
+                  alt=""
                   className="h-full w-full object-cover"
                 />
-              ) : (
-                <span>Event banner</span>
-              )}
-            </div>
+              </div>
+            )}
 
             <div className="grid gap-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -779,46 +837,123 @@ export default function OrganizerEventManageView({
           <div className="mt-4 grid gap-2">
             {resources.map((res) => (
               <div key={res.id} className={styles.resourceItemRow}>
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {res.resourceType === "photos" && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={res.url}
-                      alt={res.title}
-                      className="h-11 w-16 rounded object-cover border border-[#d8dce2] shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <StatusBadge>
-                        {RESOURCE_TYPE_LABELS[res.resourceType]}
-                      </StatusBadge>
-                      <span className="font-bold text-sm text-[#1f2328] truncate">
-                        {res.title}
-                      </span>
+                {editingResId === res.id ? (
+                  <form onSubmit={handleUpdateResource} className="grid w-full gap-2">
+                    <div className={styles.formGrid2}>
+                      <select
+                        id="edit-res-type"
+                        aria-label="Edit resource type"
+                        className={styles.select}
+                        value={editResType}
+                        onChange={(e) =>
+                          setEditResType(e.currentTarget.value as EventResourceType)
+                        }
+                      >
+                        <option value="slides">Slides</option>
+                        <option value="photos">Photo / Gallery</option>
+                        <option value="video">Video</option>
+                        <option value="recap">Recap</option>
+                        <option value="link">Link</option>
+                        <option value="other">Other</option>
+                      </select>
+                      <input
+                        id="edit-res-title"
+                        type="text"
+                        aria-label="Edit resource title"
+                        className={styles.input}
+                        value={editResTitle}
+                        onChange={(e) => setEditResTitle(e.currentTarget.value)}
+                      />
                     </div>
-                    {res.description && (
-                      <p className="m-0 mt-0.5 text-xs text-[#505965] truncate">
-                        {res.description}
-                      </p>
-                    )}
-                    <a
-                      href={res.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-semibold text-[#003f88] underline break-all"
-                    >
-                      {res.url}
-                    </a>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
-                  onClick={() => void handleRemoveResource(res.id)}
-                >
-                  Remove
-                </button>
+                    <input
+                      id="edit-res-url"
+                      type="text"
+                      aria-label="Edit resource URL"
+                      className={styles.input}
+                      value={editResUrl}
+                      onChange={(e) => setEditResUrl(e.currentTarget.value)}
+                    />
+                    <input
+                      id="edit-res-desc"
+                      type="text"
+                      maxLength={500}
+                      aria-label="Edit resource notes"
+                      className={styles.input}
+                      placeholder="Short summary (optional)"
+                      value={editResDesc}
+                      onChange={(e) => setEditResDesc(e.currentTarget.value)}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        className={`${styles.button} ${styles.smallButton}`}
+                        onClick={() => setEditingResId(null)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={editResSaving}
+                        className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}
+                      >
+                        {editResSaving ? "Saving..." : "Save resource changes"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {res.resourceType === "photos" && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={res.url}
+                          alt={res.title}
+                          className="h-11 w-16 rounded object-cover border border-[#d8dce2] shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <StatusBadge>
+                            {RESOURCE_TYPE_LABELS[res.resourceType]}
+                          </StatusBadge>
+                          <span className="font-bold text-sm text-[#1f2328] truncate">
+                            {res.title}
+                          </span>
+                        </div>
+                        {res.description && (
+                          <p className="m-0 mt-0.5 text-xs text-[#505965] truncate">
+                            {res.description}
+                          </p>
+                        )}
+                        <a
+                          href={res.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-semibold text-[#003f88] underline break-all"
+                        >
+                          {res.url}
+                        </a>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${res.title}`}
+                        className={`${styles.button} ${styles.smallButton}`}
+                        onClick={() => startEditResource(res)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.button} ${styles.smallButton} ${styles.dangerButton}`}
+                        onClick={() => void handleRemoveResource(res.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ))}
           </div>

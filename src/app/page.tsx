@@ -4,6 +4,7 @@ import { enforceBrowserSession } from "@/server/authorization";
 import { redirect } from "next/navigation";
 
 export const instant = false;
+export const metadata = { title: "Sign in | Fomous" };
 
 export default async function Home() {
   const context = await getAuthContext();

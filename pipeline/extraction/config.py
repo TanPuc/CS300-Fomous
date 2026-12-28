@@ -1,12 +1,14 @@
+import os
+
 from retrieval.config import DB_PATH, TIMEZONE
 
 
-LLM_PROVIDER = "gemini"
+LLM_PROVIDER = os.environ.get("PIPELINE_LLM_PROVIDER", "gemini")
 
 GEMINI_MODEL = "gemini-3.1-flash-lite"
-GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
 # Check the active project quotas in Google AI Studio.
-GEMINI_DELAY_SECONDS = 4.5 
+GEMINI_DELAY_SECONDS = float(os.environ.get("GEMINI_DELAY_SECONDS", "4.5"))
 GEMINI_TIMEOUT_SECONDS = 60
 
 LOCAL_BASE_URL = "http://localhost:11434"
@@ -19,11 +21,11 @@ LOCAL_TIMEOUT_SECONDS = 300
 
 TEMPERATURE = 0
 MAX_RETRIES = 3
-RETRY_BACKOFF_SECONDS = 10.0
+RETRY_BACKOFF_SECONDS = float(os.environ.get("EXTRACTION_RETRY_BACKOFF_SECONDS", "10.0"))
 MAX_FORMAT_RETRIES = 1
 
-PROMPT_VERSION = "v1"
-EXTRACT_LIMIT = 10
+PROMPT_VERSION = "v2"
+EXTRACT_LIMIT = 100
 MAX_BODY_CHARS = 6000
 MIN_TEXT_CHARS = 40
 

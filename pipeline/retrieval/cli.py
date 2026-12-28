@@ -26,8 +26,11 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list-sites", help="List configured sites")
     run_parser = commands.add_parser("run", help="Fetch, parse, and store posts")
-    run_parser.add_argument("--site", required=True, choices=config.SITES)
-    run_parser.add_argument("--limit", type=_limit)
+    run_parser.add_argument(
+        "--site", required=True, choices=[*config.SITES, "all"],
+        help="Choose one site or 'all' to run every enabled adapter",
+    )
+    run_parser.add_argument("--limit", type=_limit, help="Maximum posts to fetch per site")
     run_parser.add_argument("--db-url", help="PostgreSQL connection string or SQLite path")
     parse_parser = commands.add_parser("parse-file", help="Parse saved HTML offline")
     parse_parser.add_argument("--site", required=True, choices=config.SITES)
@@ -41,11 +44,18 @@ def main() -> int:
             status = "enabled" if settings["enabled"] else "disabled"
             print(f"{name}\t{status}")
         return 0
-    if not config.SITES[args.site]["enabled"]:
-        parser.error(f"site {args.site!r} is disabled")
+    if args.site == "all":
+        sites = [
+            name for name, settings in config.SITES.items()
+            if settings["enabled"] and name in ADAPTERS
+        ]
+    else:
+        if not config.SITES[args.site]["enabled"]:
+            parser.error(f"site {args.site!r} is disabled")
+        sites = [args.site]
 
-    adapter = ADAPTERS[args.site]()
     if args.command == "parse-file":
+        adapter = ADAPTERS[args.site]()
         try:
             content = args.path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeError) as error:
@@ -56,9 +66,12 @@ def main() -> int:
         return 0
 
     target_db = args.db_url or config.DB_PATH
-    fetcher = Fetcher(args.site)
+    errors = 0
     with closing(db.init_db(target_db)) as connection:
-        errors = run(adapter, fetcher, connection, config.RAW_DIR, args.limit)
+        for site in sites:
+            if args.site == "all":
+                print(f"Site: {site}", flush=True)
+            errors += run(ADAPTERS[site](), Fetcher(site), connection, config.RAW_DIR, args.limit)
     return int(errors > 0)
 
 

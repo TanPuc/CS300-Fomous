@@ -13,10 +13,13 @@
 .selectWrap {
   position: relative;
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   min-height: 40px;
 }
 
 .selectWrap select {
+  max-width: 100%;
   min-width: 86px;
   min-height: 40px;
   padding: 8px 34px 8px 12px;
@@ -40,9 +43,8 @@
 
 .selectWrap select:focus-visible,
 .drlToggle:focus-visible,
-.drlToggleActive:focus-visible,
-.clearButton:focus-visible {
-  outline: 3px solid #9bbce0;
+.drlToggleActive:focus-visible {
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
@@ -98,25 +100,6 @@
   transform: translateX(14px);
 }
 
-.clearButton {
-  min-height: 40px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #003f88;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.clearButton:hover {
-  background: #edf3fa;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .srOnly {
   position: absolute;
   width: 1px;
@@ -128,12 +111,26 @@
 
 @media (max-width: 700px) {
   .filterBar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 10px;
   }
 
-  .drlToggle {
-    margin-left: 0;
+  .selectWrap select {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  .selectWrap:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .drlToggle,
+  .drlToggleActive {
+    justify-self: start;
+    margin-inline-start: 0;
   }
 
   .clearButton {

@@ -49,6 +49,13 @@ async function EventDetailLoader({ params }: EventPageProps) {
   let registeredEventIds: string[] = [];
   let followedTagIds: string[] = [];
   let initialIsSubscribedToClub = false;
+  let conflictingRegisteredEvents: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    startAt: string | null;
+    endAt: string | null;
+  }> = [];
 
   if (viewer.status === "active") {
     try {
@@ -64,6 +71,24 @@ async function EventDetailLoader({ params }: EventPageProps) {
       registeredEventIds = registeredIds;
       followedTagIds = tagIds;
       initialIsSubscribedToClub = Boolean(clubSub);
+
+      if (event.startAt && event.endAt && registeredIds.length > 0) {
+        const regSet = new Set(registeredIds);
+        const overlapping = await EventService.findConflictingEvents({
+          startAt: new Date(event.startAt),
+          endAt: new Date(event.endAt),
+          excludeEventId: event.id,
+        });
+        conflictingRegisteredEvents = overlapping
+          .filter((item) => regSet.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            slug: item.slug,
+            title: item.title,
+            startAt: item.startAt,
+            endAt: item.endAt,
+          }));
+      }
     } catch {
       // Public browsing remains available if account data can't be loaded.
     }
@@ -81,6 +106,7 @@ async function EventDetailLoader({ params }: EventPageProps) {
       registeredEventIds={registeredEventIds}
       initialFollowedTagIds={followedTagIds}
       initialIsSubscribedToClub={initialIsSubscribedToClub}
+      conflictingRegisteredEvents={conflictingRegisteredEvents}
     />
   );
 }

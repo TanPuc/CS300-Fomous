@@ -2,9 +2,10 @@
 
 import styles from "@/components/events/EventDetails.module.css"
 
-import { EventDetailDto, EventResourceDto, EventResourceType } from "@/types/event";
+import { EventResourceDto, EventResourceType } from "@/types/event";
 import { StatusBadge } from "../shared/StatusBadge";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Modal from "../shared/Modal";
 
 const RESOURCE_LABELS: Record<EventResourceType, string> = {
   recap: "Recap",
@@ -56,151 +57,123 @@ function PhotoVideoLightbox({
   onClose,
   onChangeIndex,
 }: PhotoVideoLightboxProps) {
-  const showNext = () => {
-    if (selectedIndex === null || resources.length === 0) return;
-    onChangeIndex((selectedIndex + 1) % resources.length);
-  };
-
-  const showPrevious = () => {
-    if (selectedIndex === null || resources.length === 0) return;
-    onChangeIndex((selectedIndex - 1 + resources.length) % resources.length);
-  };
-
-  useEffect(() => {
-    if (selectedIndex === null || resources.length === 0) return;
-
-    const keyPressDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-      if (event.key === "ArrowRight") {
-        onChangeIndex((selectedIndex + 1) % resources.length);
-      }
-      if (event.key === "ArrowLeft") {
-        onChangeIndex((selectedIndex - 1 + resources.length) % resources.length);
-      }
-    };
-
-    window.addEventListener("keydown", keyPressDown);
-    return () => {
-      window.removeEventListener("keydown", keyPressDown);
-    };
-  }, [selectedIndex, resources.length, onClose, onChangeIndex]);
-
-  if (selectedIndex === null || !resources[selectedIndex]) {
-    return null;
-  }
+  if (selectedIndex === null || !resources[selectedIndex]) return null;
 
   const currentResource = resources[selectedIndex];
+  const multiple = resources.length > 1;
+  const step = (direction: number) => onChangeIndex(
+    (selectedIndex + direction + resources.length) % resources.length,
+  );
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
-      onClick={onClose}
+    <Modal
+      onDismiss={onClose}
+      aria-label="Event gallery"
+      style={{ maxWidth: 920 }}
+      onKeyDown={(event) => {
+        if (!multiple || event.target instanceof HTMLMediaElement) return;
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+          event.preventDefault();
+          step(event.key === "ArrowRight" ? 1 : -1);
+        }
+      }}
     >
-      {/* Close button */}
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute top-5 right-5 text-white text-3xl"
-        aria-label="Close lightbox"
-      >
-        &times;
-      </button>
-
-      {/* Previous button */}
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          showPrevious();
-        }}
-        className="absolute left-5 text-white text-4xl"
-        aria-label="Previous image"
-      >
-        &#10094;
-      </button>
-
-      {/* Selected media and bottom caption */}
-      <div
-        className="flex flex-col items-center gap-3 max-w-[85vw] px-4"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {currentResource.resourceType === "video" ? (
-          <video
-            src={currentResource.url}
-            controls
-            autoPlay
-            className="max-w-[85vw] max-h-[75vh]"
-          />
-        ) : (
-          <img
-            src={currentResource.url}
-            alt={currentResource.title || `Gallery image ${selectedIndex + 1}`}
-            className="max-w-[85vw] max-h-[75vh] object-contain"
-          />
-        )}
-
-        {/* Description of Image/Video */}
-        {(currentResource.title || currentResource.description) && (
-          <div className="text-center max-w-2xl space-y-1">
-            {currentResource.title && (
-              <a
-                className={styles.resourceActionLink}
-                href={currentResource.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {currentResource.title}
-              </a>
-            )}
-            {currentResource.description && (
-              <p className="text-sm text-white/80">
-                {currentResource.description}
-              </p>
-            )}
+      <div className="space-y-4 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">Event gallery</h2>
+          <button type="button" data-initial-focus className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm hover:bg-slate-50" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <figure className="space-y-3">
+          {currentResource.resourceType === "video" ? (
+            <video
+              key={currentResource.id}
+              src={currentResource.url}
+              controls
+              preload="metadata"
+              className="mx-auto max-h-[58dvh] max-w-full rounded-lg bg-slate-950"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={currentResource.url}
+              alt={currentResource.title || "Event photo"}
+              className="mx-auto max-h-[58dvh] max-w-full rounded-lg object-contain"
+            />
+          )}
+          <figcaption className="space-y-1 text-sm text-slate-600">
+            <a className={styles.resourceActionLink} href={currentResource.url} target="_blank" rel="noopener noreferrer">
+              {currentResource.title || "Open original"}
+            </a>
+            {currentResource.description && <p>{currentResource.description}</p>}
+          </figcaption>
+        </figure>
+        {multiple && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm">
+            <button type="button" onClick={() => step(-1)} className="min-h-10 rounded-lg border border-slate-300 px-3 hover:bg-slate-50">
+              Previous
+            </button>
+            <span role="status" className="tabular-nums">{selectedIndex + 1} of {resources.length}</span>
+            <button type="button" onClick={() => step(1)} className="min-h-10 rounded-lg border border-slate-300 px-3 hover:bg-slate-50">
+              Next
+            </button>
           </div>
         )}
-
-        {/* Image counter */}
-        <div className="text-xs text-white/70">
-          {selectedIndex + 1} / {resources.length}
-        </div>
       </div>
-
-      {/* Next button */}
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          showNext();
-        }}
-        className="absolute right-5 text-white text-4xl"
-        aria-label="Next image"
-      >
-        &#10095;
-      </button>
-    </div>
+    </Modal>
   );
 }
 
-
 function ResourceImage({ resource, onClick }: EventResourceProp) {
   const [imageError, setImageError] = useState(!resource.url);
+  const [attempt, setAttempt] = useState(0);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) {
+      const id = window.requestAnimationFrame(() => setImageError(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [attempt, resource.url]);
+
+  const imageSrc =
+    resource.url && attempt > 0
+      ? `${resource.url}${resource.url.includes("?") ? "&" : "?"}retry=${attempt}`
+      : resource.url;
 
   const content = imageError ? (
     <div className={styles.imageFallback}>
-      <span aria-hidden="true">🖼️</span>
       <span>{resource.title || "Photo"}</span>
+      {resource.url && (
+        <button
+          type="button"
+          aria-label={`Retry loading ${resource.title || "photo"}`}
+          className="mt-2 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#003f88] hover:bg-slate-50"
+          onClick={(e) => {
+            e.stopPropagation();
+            setAttempt((prev) => prev + 1);
+            setImageError(false);
+          }}
+        >
+          Retry
+        </button>
+      )}
     </div>
   ) : (
     <img
-      src={resource.url}
+      key={attempt}
+      ref={imgRef}
+      src={imageSrc}
       alt={resource.title}
+      loading="lazy"
       className={styles.resourceImage}
       onError={() => setImageError(true)}
     />
   );
 
-  if (!resource.url || !onClick) {
+  if (!resource.url || !onClick || imageError) {
     return <div className={styles.imageItem}>{content}</div>;
   }
 
@@ -236,7 +209,7 @@ export function EventResourceImageVideoCard({resources}: EventResourceProps) {
                           className={styles.resourceActionLink}
                           onClick={() => setSelectedIndex(0)}
                         >
-                          Open full album ↗
+                          Open gallery
                         </button>
                     ) : null}
                 </div>

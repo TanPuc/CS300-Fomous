@@ -56,4 +56,13 @@ describe("Event Grid filters and search", () => {
     filterSelect("Filter by club").should("have.value", "design-club");
     expectResultCount(2);
   });
+
+  it("UC01-UI06 intersects DRL and club filters, then restores the feed", () => {
+    visitGrid();
+    drlSwitch().click();
+    filterSelect("Filter by club").select("volunteer-club");
+    expectResultCount(1, ["volunteer-day-campus-briefing"]);
+    cy.contains("section[aria-label='Filter events'] button", "Clear filters").click();
+    expectResultCount(6);
+  });
 });

@@ -297,7 +297,7 @@ export default function FeedReviewWorkbench({
 
   if (isLoadingView && !detail) {
     return (
-      <main className={styles.workbenchWrap}>
+      <main id="main-content" tabIndex={-1} className={styles.workbenchWrap}>
         <p role="status" className="py-12 text-center text-sm text-[#505965]">
           Loading split-screen review workbench…
         </p>
@@ -307,7 +307,7 @@ export default function FeedReviewWorkbench({
 
   if (loadError || !detail || !draft) {
     return (
-      <main className={styles.workbenchWrap}>
+      <main id="main-content" tabIndex={-1} className={styles.workbenchWrap}>
         <div role="alert" className={adminStyles.errorBanner}>
           <span>{loadError || "Extracted event candidate not found."}</span>
           <Link href="/admin?tab=feed-review" className={adminStyles.button}>
@@ -321,7 +321,8 @@ export default function FeedReviewWorkbench({
   const isLocked = detail.reviewStatus === "approved";
 
   return (
-    <main className={styles.workbenchWrap}>
+    <main id="main-content" tabIndex={-1} className={styles.workbenchWrap}>
+      <h1 className="sr-only">Review {detail.title || detail.rawPost.title || "event candidate"}</h1>
       {/* Top Sticky Workbench Bar */}
       <header className={styles.workbenchBar}>
         <div className={styles.workbenchBarGroup}>
@@ -414,9 +415,10 @@ export default function FeedReviewWorkbench({
       )}
 
       {/* Mobile / Tablet Pane Toggle (< 1024px) */}
-      <div className={styles.mobilePaneTabs}>
+      <div className={styles.mobilePaneTabs} role="group" aria-label="Review pane">
         <button
           type="button"
+          aria-pressed={mobilePane === "raw"}
           className={`${styles.subTabBtn} ${
             mobilePane === "raw" ? styles.subTabBtnActive : ""
           }`}
@@ -426,6 +428,7 @@ export default function FeedReviewWorkbench({
         </button>
         <button
           type="button"
+          aria-pressed={mobilePane === "preview"}
           className={`${styles.subTabBtn} ${
             mobilePane === "preview" ? styles.subTabBtnActive : ""
           }`}

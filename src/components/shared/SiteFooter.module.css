@@ -28,16 +28,6 @@
   text-decoration: none;
 }
 
-.brand span {
-  color: #003f88;
-}
-
-.preview {
-  margin-left: auto;
-  color: #66707a;
-  font-size: 12px;
-}
-
 @media (max-width: 520px) {
   .inner {
     flex-wrap: wrap;
@@ -46,8 +36,4 @@
     padding-left: 20px;
   }
 
-  .preview {
-    width: 100%;
-    margin-left: 0;
-  }
 }

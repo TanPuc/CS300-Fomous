@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { formatDrlBadgeText } from "@/lib/events/drl";
 import {
   formatEventDateFull,
@@ -29,8 +29,6 @@ type StatusFilter = "all" | "published" | "draft" | "cancelled";
 type OrganizerSection = "events" | "clubs";
 
 export default function OrganizerDashboard() {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const activeSection: OrganizerSection =
@@ -95,7 +93,8 @@ export default function OrganizerDashboard() {
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
-      const next = new URLSearchParams(searchParams.toString());
+      const { pathname, search, hash } = window.location;
+      const next = new URLSearchParams(search);
       next.delete("notice");
       for (const [k, v] of Object.entries(updates)) {
         if (v === null || v === "" || v === "all") {
@@ -104,16 +103,25 @@ export default function OrganizerDashboard() {
           next.set(k, v);
         }
       }
+      const keyword = searchInput.trim();
+      if (keyword !== (next.get("search") ?? "")) {
+        if (keyword) next.set("search", keyword);
+        else next.delete("search");
+        next.delete("page");
+      }
       const q = next.toString();
-      router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+      const nextSearch = q ? `?${q}` : "";
+      if (nextSearch !== search) {
+        window.history.replaceState(null, "", pathname + nextSearch + hash);
+      }
     },
-    [pathname, router, searchParams],
+    [searchInput],
   );
 
   useEffect(() => {
     if (searchInput.trim() === searchParam.trim()) return;
     const handle = window.setTimeout(() => {
-      updateParams({ search: searchInput.trim() || null, page: null });
+      updateParams({});
     }, 180);
     return () => window.clearTimeout(handle);
   }, [searchInput, searchParam, updateParams]);
@@ -266,7 +274,7 @@ export default function OrganizerDashboard() {
   };
 
   return (
-    <main className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Organizer Hub</h1>
@@ -275,27 +283,26 @@ export default function OrganizerDashboard() {
         <div className={styles.headerActions}>
           <button
             type="button"
-            className={`${styles.button} ${styles.primaryButton}`}
+            className={activeSection === "clubs" ? `${styles.button} ${styles.primaryButton}` : styles.button}
             onClick={() => setProposeClubOpen(true)}
           >
-            + Propose Club
+            Propose club
           </button>
           {hasActiveNonSuspendedClub && (
             <Link
               href="/organizer/events/new"
-              className={`${styles.button} ${styles.primaryButton}`}
+              className={activeSection === "events" ? `${styles.button} ${styles.primaryButton}` : styles.button}
             >
-              + Create event
+              Create event
             </Link>
           )}
         </div>
       </div>
 
-      <div className={styles.tabs} role="tablist" aria-label="Organizer sections">
+      <div className={styles.tabs} role="group" aria-label="Organizer sections">
         <button
           type="button"
-          role="tab"
-          aria-selected={activeSection === "events"}
+          aria-pressed={activeSection === "events"}
           className={`${styles.tab} ${activeSection === "events" ? styles.tabActive : ""}`}
           onClick={() => updateParams({ section: null })}
         >
@@ -303,8 +310,7 @@ export default function OrganizerDashboard() {
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={activeSection === "clubs"}
+          aria-pressed={activeSection === "clubs"}
           className={`${styles.tab} ${activeSection === "clubs" ? styles.tabActive : ""}`}
           onClick={() => updateParams({ section: "clubs" })}
         >
@@ -367,7 +373,7 @@ export default function OrganizerDashboard() {
             </section>
           )}
 
-          <div className={styles.tabs} role="tablist" aria-label="Event status">
+          <div className={styles.tabs} role="group" aria-label="Event status">
         {(
           [
             ["all", "All events"],
@@ -379,8 +385,7 @@ export default function OrganizerDashboard() {
           <button
             key={key}
             type="button"
-            role="tab"
-            aria-selected={statusParam === key}
+            aria-pressed={statusParam === key}
             className={`${styles.tab} ${statusParam === key ? styles.tabActive : ""}`}
             onClick={() =>
               updateParams({ status: key === "all" ? null : key, page: null })
@@ -403,7 +408,7 @@ export default function OrganizerDashboard() {
               className={styles.input}
               placeholder="Search event title or venue..."
               value={searchInput}
-              onChange={(e) => setSearchInput(e.currentTarget.value)}
+              onChange={(event) => setSearchInput(event.currentTarget.value)}
             />
           </div>
 
@@ -558,7 +563,7 @@ export default function OrganizerDashboard() {
                         {ev.capacity ? ` / ${ev.capacity}` : ""}
                       </td>
                       <td>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className={styles.eventActions}>
                           <Link
                             href={`/organizer/events/${ev.id}`}
                             className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}
@@ -628,7 +633,7 @@ export default function OrganizerDashboard() {
                     {ev.club?.name ?? "—"} · {formatEventDateFull(ev.startAt)} ·{" "}
                     {formatEventTimeRange(ev.startAt, ev.endAt)}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className={styles.eventActions}>
                     <Link
                       href={`/organizer/events/${ev.id}`}
                       className={`${styles.button} ${styles.smallButton} ${styles.primaryButton}`}

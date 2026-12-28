@@ -7,6 +7,7 @@ export * from "./club-memberships";
 export * from "./clubs";
 export * from "./columns";
 export * from "./email-deliveries";
+export * from "./email-digest-runs";
 export * from "./enums";
 export * from "./event-audit-logs";
 export * from "./event-resources";

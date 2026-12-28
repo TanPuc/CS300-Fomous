@@ -1,4 +1,5 @@
 import { generateSessionCookie } from "@auth0/nextjs-auth0/testing";
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import pg from "pg";
@@ -176,6 +177,153 @@ async function linkEventTags(
      ON CONFLICT (event_id, tag_id) DO NOTHING`,
     [eventId, tagSlugs],
   );
+}
+
+export async function createSystemFixture(options: {
+  linkedCalendar?: boolean;
+  pastRegistration?: boolean;
+  feed?: boolean;
+  activeRun?: boolean;
+  clubNamePrefix?: string;
+} = {}) {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  const secret = process.env.AUTH0_SECRET;
+  if (!database || database !== process.env.DATABASE_URL || !secret) {
+    throw new Error("Run system specs with pnpm test:e2e:system to provision a disposable database.");
+  }
+
+  const key = randomUUID().slice(0, 12);
+  const pool = getPool();
+  const client = await pool.connect();
+  const now = Date.now();
+  const startAt = new Date(now + 3 * DAY);
+  const endAt = new Date(startAt.getTime() + 2 * HOUR);
+  const alias = async (label: string, role: Parameters<typeof ensureUser>[1]["role"]) => {
+    const email = `${label}-${key}@example.test`;
+    const fullName = `System ${label} ${key}`;
+    const sub = `auth0|system-${label}-${key}`;
+    const id = await ensureUser(client, { email, fullName, role });
+    await client.query("UPDATE users SET auth0_subject=$1 WHERE id=$2", [sub, id]);
+    const session = await generateSessionCookie({
+      user: { sub, email, name: fullName, email_verified: true },
+      tokenSet: { accessToken: "system-cypress-fixture", expiresAt: Math.floor(now / 1000) + 3600 },
+    }, { secret });
+    return { id, email, name: fullName, session };
+  };
+
+  try {
+    await client.query("BEGIN");
+    const student = await alias("student", "student");
+    const otherStudent = await alias("visitor", "student");
+    const organizer = await alias("organizer", "club_organizer");
+    const otherOrganizer = await alias("outside", "club_organizer");
+    const admin = await alias("administrator", "platform_admin");
+    const club = {
+      id: "",
+      slug: `system-club-${key}`,
+      name: `${options.clubNamePrefix ?? "System Club"} ${key}`,
+    };
+    club.id = await ensureVerifiedClub(client, club, organizer.id, admin.id, organizer.id);
+    const otherClub = { id: "", slug: `other-club-${key}`, name: `Other Club ${key}` };
+    otherClub.id = await ensureVerifiedClub(client, otherClub, otherOrganizer.id, admin.id, otherOrganizer.id);
+    const tag = { id: "", slug: `system-workshop-${key}`, name: `Workshop ${key}` };
+    tag.id = await ensureTag(client, tag, admin.id);
+    await ensureTag(client, { slug: "drl", name: "ĐRL" }, admin.id);
+
+    const event = async (label: string, status: "draft" | "published", start: Date | null, end: Date | null) => {
+      const title = `System ${label} ${key}`;
+      const slug = `system-${label}-${key}`;
+      const venue = `Fixture Hall ${key}`;
+      const { rows: [row] } = await client.query<{ id: string }>(
+        `INSERT INTO events (title,slug,club_id,created_by,description,publication_status,
+          published_at,start_at,end_at,location_name,capacity)
+         VALUES ($1,$2,$3,$4,'Synthetic campus event for system testing.',$5::event_publication_status,
+          CASE WHEN $5::event_publication_status = 'published' THEN now() ELSE null END,$6,$7,$8,40)
+         RETURNING id`,
+        [title, slug, club.id, organizer.id, status, start, end, venue],
+      );
+      await linkEventTags(client, row.id, [tag.slug]);
+      return { id: row.id, title, slug, venue };
+    };
+    const upcoming = await event("workshop", "published", startAt, endAt);
+    const archived = await event("recap", "published", new Date(now - 3 * DAY), new Date(now - 3 * DAY + HOUR));
+    const draft = await event("draft", "draft", startAt, endAt);
+    const unscheduled = await event("unscheduled", "published", null, null);
+
+    if (options.pastRegistration) {
+      await client.query(
+        `INSERT INTO event_registrations (user_id, event_id, registered_at)
+         VALUES ($1, $2, $3)`,
+        [student.id, archived.id, new Date(now - 4 * DAY)],
+      );
+    }
+
+    await client.query(
+      `INSERT INTO event_resources (event_id,resource_type,title,url,sort_order,added_by)
+       VALUES ($1,'photos','Campus photo one','https://media.example.test/photo-one.png',1,$2),
+              ($1,'photos','Campus photo two','https://media.example.test/photo-two.png',2,$2),
+              ($1,'slides','Campus slides','https://media.example.test/slides.pdf',3,$2),
+              ($1,'recap','Campus recap notes','https://notes.example.test/recap',4,$2)`,
+      [archived.id, organizer.id],
+    );
+
+    if (options.linkedCalendar) {
+      await client.query(
+        `INSERT INTO calendar_connections (user_id,provider_account_id,account_email,access_token,token_expires_at)
+         VALUES ($1,$2,$3,'synthetic-calendar-token',now()+interval '1 hour')`,
+        [student.id, key, student.email],
+      );
+    }
+
+    const feed = [];
+    if (options.feed) {
+      for (const [status, source] of [["pending", "fbb"], ["rejected", "hcmus_main"], ["approved", "fbb"]]) {
+        const url = `https://sources.example.test/${key}/${status}`;
+        const title = `Feed ${status} ${key}`;
+        await client.query(
+          `INSERT INTO feed_posts (url,source_site,status,title,body_text,content_hash)
+           VALUES ($1,$2,'ok',$3,'Original source text for the review fixture',$4)`,
+          [url, source, title, key],
+        );
+        const { rows: [row] } = await client.query<{ id: string }>(
+          `INSERT INTO feed_extracted_events (post_url,content_hash,prompt_version,is_event,title,description,
+            banner_url,location_name,start_at,end_at,review_status)
+           VALUES ($1,$2,'fixture',true,$3,'Synthetic extracted event','https://media.example.test/photo-one.png',
+             'Review Hall',$4,$5,$6) RETURNING id`,
+          [url, key, title, startAt, endAt, status],
+        );
+        feed.push({ id: row.id, status, source, title });
+      }
+    }
+    let feedRunId: string | undefined;
+    const feedError = `Synthetic fetch error ${key}`;
+    if (options.activeRun || options.feed) {
+      const { rows: [run] } = await client.query<{ id: string }>(
+        `INSERT INTO feed_fetch_runs(source_site, status, triggered_by, error_message)
+         VALUES ('fbb', $1, $2, $3) RETURNING id`,
+        [options.activeRun ? "running" : "failed", admin.id, options.activeRun ? null : feedError],
+      );
+      feedRunId = run.id;
+      if (!options.activeRun) {
+        await client.query(
+          `INSERT INTO feed_fetch_errors(run_id, url, source_site, error)
+           VALUES ($1, $2, 'fbb', $3)`,
+          [feedRunId, `https://sources.example.test/${key}/failed`, feedError],
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+    return { key, student, otherStudent, organizer, otherOrganizer, admin, club, otherClub, tag,
+      upcoming, archived, draft, unscheduled, feed, feedRunId, feedError,
+      startAt: startAt.toISOString(), endAt: endAt.toISOString() };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
 }
 
 const CALENDAR_FIXTURES: Array<{
@@ -1078,18 +1226,119 @@ export async function ensureProfileFixtures(): Promise<Record<string, string>> {
   );
 }
 
+export async function expireSystemEvent(eventId: string): Promise<null> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("expireSystemEvent requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  try {
+    const startAt = new Date(Date.now() - 3 * HOUR);
+    const endAt = new Date(Date.now() - HOUR);
+    await pool.query(
+      "UPDATE events SET start_at = $2, end_at = $3 WHERE id = $1",
+      [eventId, startAt, endAt],
+    );
+    return null;
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function createOverlappingSystemEvent(input: {
+  clubId: string;
+  createdBy: string;
+  tagSlug: string;
+  key: string;
+  startAt: string;
+  endAt: string;
+}): Promise<{ id: string; slug: string; title: string }> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("createOverlappingSystemEvent requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    const title = `System overlap ${input.key}`;
+    const slug = `system-overlap-${input.key}`;
+    const { rows: [row] } = await client.query<{ id: string }>(
+      `INSERT INTO events (title,slug,club_id,created_by,description,publication_status,
+        published_at,start_at,end_at,location_name,capacity)
+       VALUES ($1,$2,$3,$4,'Overlapping synthetic event.','published',now(),$5,$6,'Overlap Hall',40)
+       RETURNING id`,
+      [title, slug, input.clubId, input.createdBy, new Date(input.startAt), new Date(input.endAt)],
+    );
+    await linkEventTags(client, row.id, [input.tagSlug]);
+    return { id: row.id, slug, title };
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+export async function listSystemEmailDeliveries(recipientEmail: string): Promise<Array<{
+  templateType: string;
+  status: string;
+  subject: string;
+}>> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("listSystemEmailDeliveries requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  try {
+    const { rows } = await pool.query<{
+      template_type: string;
+      status: string;
+      subject: string;
+    }>(
+      `SELECT template_type, status, subject
+       FROM email_deliveries
+       WHERE lower(recipient_email) = lower($1)
+       ORDER BY created_at DESC`,
+      [recipientEmail],
+    );
+    return rows.map((row) => ({
+      templateType: row.template_type,
+      status: row.status,
+      subject: row.subject,
+    }));
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function tagSystemEventDrl(eventId: string): Promise<null> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("tagSystemEventDrl requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await linkEventTags(client, eventId, ["drl"]);
+    await client.query("UPDATE events SET drl_points = 5 WHERE id = $1", [eventId]);
+    return null;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
 export async function mintAdminTestSession(input: {
   sub: string;
   email: string;
   name: string;
   offsetSeconds?: number;
-}): Promise<string> {
+}): Promise<{ cookie: string; loginAt: string }> {
   const secret = process.env.AUTH0_SECRET;
   if (!secret) {
     throw new Error("AUTH0_SECRET is not set.");
   }
   const nowSec = Math.floor(Date.now() / 1000);
-  return generateSessionCookie(
+  const createdAt = nowSec + (input.offsetSeconds ?? 5);
+  const cookie = await generateSessionCookie(
     {
       user: {
         sub: input.sub,
@@ -1103,9 +1352,10 @@ export async function mintAdminTestSession(input: {
       },
       internal: {
         sid: `fresh-${nowSec}`,
-        createdAt: nowSec + (input.offsetSeconds ?? 5),
+        createdAt,
       },
     },
     { secret },
   );
+  return { cookie, loginAt: new Date(createdAt * 1000).toISOString() };
 }

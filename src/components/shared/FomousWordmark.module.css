@@ -1,3 +1,9 @@
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
 .accent {
   color: #003f88;
 }

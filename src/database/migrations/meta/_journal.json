@@ -71,6 +71,27 @@
       "when": 1797800000001,
       "tag": "0009_nullable_event_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798427690483,
+      "tag": "0010_email_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798455451934,
+      "tag": "0011_feed_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798456000000,
+      "tag": "0012_tag_taxonomy_and_digest_prefs",
+      "breakpoints": true
     }
   ]
 }

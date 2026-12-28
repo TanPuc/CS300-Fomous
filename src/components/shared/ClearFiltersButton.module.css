@@ -1,0 +1,24 @@
+.button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #aeb4bd;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--fomous-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--fomous-blue);
+  background: #edf3fa;
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--fomous-focus);
+  outline-offset: 2px;
+}

@@ -1,15 +1,18 @@
 import {
+  tab,
   visitGrid,
   cards,
   cardByTitle,
   expectResultCount,
-  filterSelect,
 } from "../../support/event-grid";
 
 describe("Event Grid feed", () => {
   it("renders the default upcoming event grid, card metadata, and view switcher", () => {
     visitGrid();
     cy.get("h1").should("have.text", "Discover events");
+    cy.get('a[href="#main-content"]').should("have.css", "clip-path", "inset(50%)").focus();
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.focused().should("have.attr", "id", "main-content");
     cy.get('nav[aria-label="Main navigation"] [aria-current="page"]').should(
       "have.text",
       "Feed",
@@ -18,7 +21,7 @@ describe("Event Grid feed", () => {
       "have.text",
       "Grid",
     );
-    cy.get('[role="tab"][aria-selected="true"]').should("contain", "Upcoming");
+    cy.get('[aria-label="Event time period"] button[aria-pressed="true"]').should("contain", "Upcoming");
     expectResultCount(6);
     cards().should("have.length", 6);
 
@@ -29,14 +32,14 @@ describe("Event Grid feed", () => {
       cy.contains("button", "Register").should("not.be.disabled").click();
     });
     cy.contains("h2", "Sign in to register").should("be.visible");
-    cy.get("body").type("{esc}");
+    cy.press(Cypress.Keyboard.Keys.ESC);
     cy.contains("h2", "Sign in to register").should("not.exist");
 
     cardByTitle("Community Open Mic & Exam Study Jam").within(() => {
       cy.contains("button", "Register").should("not.be.disabled");
     });
 
-    filterSelect("Filter by status").select("all");
+    tab("All").click();
     expectResultCount(10, [
       "intro-to-git-github-workshop",
       "tech-career-qa-drop-in",

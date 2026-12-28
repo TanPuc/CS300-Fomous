@@ -18,7 +18,7 @@ type Props = {
 const REGISTER_BUTTON_CLASS: Record<NonNullable<Props["variant"]>, string> = {
   default:
     "w-full cursor-pointer rounded-lg border border-[#003f88] bg-[#003f88] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#00316b] hover:bg-[#00316b]",
-  card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-[#003f88] bg-[#003f88] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-[#00316b] hover:bg-[#00316b] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#9bbce0]",
+  card: "ml-auto inline-flex min-h-[40px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-[#003f88] bg-[#003f88] px-3.5 py-2 text-[13px] font-semibold text-white transition-colors hover:border-[#00316b] hover:bg-[#00316b] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--fomous-focus)]",
 };
 
 const UNREGISTER_BUTTON_CLASS: Record<NonNullable<Props["variant"]>, string> = {
@@ -58,21 +58,24 @@ export default function EventRegistrationSection({
   const [manualOpen, setManualOpen] = useState(false);
   const [isRegistered, setIsRegistered] = useState(initialIsRegistered);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
   const isOpen = manualOpen || returnOpen;
 
   const modalKey = `${event.id}-${isOpen ? "open" : "closed"}-${returnOpen ? returnState?.step ?? "return" : "manual"}`;
 
   const handleUnregister = async () => {
     setIsCancelling(true);
+    setCancelError("");
     try {
       const res = await fetch(
         `/api/events/register?eventId=${encodeURIComponent(event.id)}`,
         { method: "DELETE" },
       );
-      if (res.ok) {
-        setIsRegistered(false);
-        onUnregistered?.();
-      }
+      if (!res.ok) throw new Error("Cancellation request failed");
+      setIsRegistered(false);
+      onUnregistered?.();
+    } catch {
+      setCancelError("We couldn’t confirm the cancellation. Try again.");
     } finally {
       setIsCancelling(false);
     }
@@ -98,6 +101,7 @@ export default function EventRegistrationSection({
           Register
         </button>
       )}
+      {cancelError && <p className="mt-2 text-sm text-red-800" role="alert">{cancelError}</p>}
 
       <RegistrationFlowModal
         key={modalKey}

@@ -404,6 +404,7 @@ describe("page, API, profile, and logout authorization", () => {
       "/clubs/coding-club",
       "/api/clubs",
       "/api/clubs/coding-club",
+      "/_vercel/insights/script.js",
     ]) {
       const publicRes = await middleware(
         new NextRequest(`http://localhost${publicPath}`),

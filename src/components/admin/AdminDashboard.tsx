@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import type {
   AdminAuditAction,
   ClubAuditAction,
@@ -11,6 +11,7 @@ import type {
 import type { Paginated } from "@/database/repositories/types";
 import type { ClubAuditLogDto } from "@/lib/clubs/types";
 import { ROLE_LABELS } from "@/lib/rbac";
+import ClearFiltersButton from "../shared/ClearFiltersButton";
 import styles from "./AdminDashboard.module.css";
 import EditUserDialog, {
   formatAdminTimestamp,
@@ -19,8 +20,9 @@ import EditUserDialog, {
 import AdminClubManagement from "./AdminClubManagement";
 import AdminEventModeration from "./AdminEventModeration";
 import AdminFeedReviewQueue from "./AdminFeedReviewQueue";
+import AdminTagManagement from "./AdminTagManagement";
 
-type AdminTab = "users" | "clubs" | "events" | "feed-review" | "audit-log";
+type AdminTab = "users" | "clubs" | "events" | "tags" | "feed-review" | "audit-log";
 type AuditKind = "users" | "clubs" | "events";
 
 type AuditLogEntryDto = {
@@ -102,6 +104,7 @@ const SORT_OPTIONS = [
 function parseTab(raw: string | null): AdminTab {
   if (raw === "clubs") return "clubs";
   if (raw === "events") return "events";
+  if (raw === "tags") return "tags";
   if (raw === "feed-review") return "feed-review";
   if (raw === "audit-log") return "audit-log";
   return "users";
@@ -119,8 +122,6 @@ function parsePage(raw: string | null): number {
 }
 
 export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const activeTab = parseTab(searchParams.get("tab"));
@@ -177,16 +178,17 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const usersTabRef = useRef<HTMLButtonElement>(null);
   const clubsTabRef = useRef<HTMLButtonElement>(null);
   const eventsTabRef = useRef<HTMLButtonElement>(null);
+  const tagsTabRef = useRef<HTMLButtonElement>(null);
   const feedTabRef = useRef<HTMLButtonElement>(null);
   const auditTabRef = useRef<HTMLButtonElement>(null);
 
   const updateUrlParams = useCallback(
     (updates: Record<string, string | null>) => {
-      const next = new URLSearchParams(searchParams.toString());
+      const { pathname, search, hash } = window.location;
+      const next = new URLSearchParams(search);
       for (const [key, value] of Object.entries(updates)) {
         if (value === null || value === "" || value === "all") {
           next.delete(key);
@@ -194,22 +196,29 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           next.set(key, value);
         }
       }
+      for (const [key, value, pageKey] of [
+        ["search", userSearchInput.trim(), "page"],
+        ["auditSearch", auditSearchInput.trim(), "auditPage"],
+      ] as const) {
+        if (value === (next.get(key) ?? "")) continue;
+        if (value) next.set(key, value);
+        else next.delete(key);
+        next.delete(pageKey);
+      }
       const query = next.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, {
-        scroll: false,
-      });
+      const nextSearch = query ? `?${query}` : "";
+      if (nextSearch !== search) {
+        window.history.replaceState(null, "", pathname + nextSearch + hash);
+      }
     },
-    [pathname, router, searchParams],
+    [userSearchInput, auditSearchInput],
   );
 
   // Debounce user directory search sync to URL.
   useEffect(() => {
     if (userSearchInput.trim() === userSearchParam.trim()) return;
     const handle = window.setTimeout(() => {
-      updateUrlParams({
-        search: userSearchInput.trim() || null,
-        page: null,
-      });
+      updateUrlParams({});
     }, 180);
     return () => window.clearTimeout(handle);
   }, [userSearchInput, userSearchParam, updateUrlParams]);
@@ -218,10 +227,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   useEffect(() => {
     if (auditSearchInput.trim() === auditSearchParam.trim()) return;
     const handle = window.setTimeout(() => {
-      updateUrlParams({
-        auditSearch: auditSearchInput.trim() || null,
-        auditPage: null,
-      });
+      updateUrlParams({});
     }, 180);
     return () => window.clearTimeout(handle);
   }, [auditSearchInput, auditSearchParam, updateUrlParams]);
@@ -393,6 +399,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       "users",
       "clubs",
       "events",
+      "tags",
       "feed-review",
       "audit-log",
     ];
@@ -404,6 +411,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       users: usersTabRef,
       clubs: clubsTabRef,
       events: eventsTabRef,
+      tags: tagsTabRef,
       "feed-review": feedTabRef,
       "audit-log": auditTabRef,
     };
@@ -412,15 +420,12 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
 
   function closeDialog() {
     setEditingUser(null);
-    window.requestAnimationFrame(() => {
-      lastTriggerRef.current?.focus();
-    });
   }
 
   const sortValue = `${userSortByParam}:${userSortOrderParam}`;
 
   return (
-    <main className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Admin Dashboard</h1>
@@ -471,6 +476,19 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           onKeyDown={(event) => handleTabKeyDown(event, "events")}
         >
           Event Moderation
+        </button>
+        <button
+          ref={tagsTabRef}
+          id="tab-tags"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "tags"}
+          aria-controls="panel-tags"
+          className={`${styles.tab} ${activeTab === "tags" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "tags" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "tags")}
+        >
+          Tags
         </button>
         <button
           ref={feedTabRef}
@@ -527,6 +545,10 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         <AdminEventModeration
           onStatusNotice={(msg) => setStatusMessage(msg)}
         />
+      ) : activeTab === "tags" ? (
+        <AdminTagManagement
+          onStatusNotice={(msg) => setStatusMessage(msg)}
+        />
       ) : activeTab === "feed-review" ? (
         <AdminFeedReviewQueue
           onStatusNotice={(msg) => setStatusMessage(msg)}
@@ -550,7 +572,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                 className={styles.input}
                 placeholder="Search name, email, or student ID..."
                 value={userSearchInput}
-                onChange={(event) => setUserSearchInput(event.target.value)}
+                onChange={(event) => setUserSearchInput(event.currentTarget.value)}
               />
             </div>
 
@@ -646,9 +668,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
               <p className="m-0 text-sm">
                 Try adjusting your search keywords or filters.
               </p>
-              <button
-                type="button"
-                className={styles.button}
+              <ClearFiltersButton
                 onClick={() => {
                   setUserSearchInput("");
                   updateUrlParams({
@@ -660,9 +680,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                     page: null,
                   });
                 }}
-              >
-                Reset filters
-              </button>
+              />
             </div>
           ) : (
             usersData && (
@@ -733,10 +751,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                                 type="button"
                                 className={styles.button}
                                 aria-label={`Edit User ${account.fullName}`}
-                                onClick={(event) => {
-                                  lastTriggerRef.current = event.currentTarget;
-                                  setEditingUser(account);
-                                }}
+                                onClick={() => setEditingUser(account)}
                               >
                                 Edit User
                               </button>
@@ -773,10 +788,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                             type="button"
                             className={styles.button}
                             aria-label={`Edit User ${account.fullName}`}
-                            onClick={(event) => {
-                              lastTriggerRef.current = event.currentTarget;
-                              setEditingUser(account);
-                            }}
+                            onClick={() => setEditingUser(account)}
                           >
                             Edit User
                           </button>
@@ -908,7 +920,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                       : "Search actor, target, or reason..."
                 }
                 value={auditSearchInput}
-                onChange={(event) => setAuditSearchInput(event.target.value)}
+                onChange={(event) => setAuditSearchInput(event.currentTarget.value)}
               />
             </div>
 
@@ -1218,9 +1230,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                 Authorization changes recorded by administrators appear here.
               </p>
               {(auditSearchParam || auditActionParam !== "all") && (
-                <button
-                  type="button"
-                  className={styles.button}
+                <ClearFiltersButton
                   onClick={() => {
                     setAuditSearchInput("");
                     updateUrlParams({
@@ -1229,9 +1239,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
                       auditPage: null,
                     });
                   }}
-                >
-                  Reset filters
-                </button>
+                />
               )}
             </div>
           ) : (

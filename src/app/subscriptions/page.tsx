@@ -7,6 +7,7 @@ import {
   listClubDirectory,
   listTagDirectory,
 } from "@/server/subscriptions/subscriptionService";
+import { getUserDigestPreferences } from "@/server/notifications/digestService";
 import SubscriptionsLoading from "./loading";
 
 export const instant = false;
@@ -40,9 +41,15 @@ async function SubscriptionsLoader({ searchParams }: SubscriptionsPageProps) {
   const isAuthenticated = viewer.status === "active";
   const viewerUserId = isAuthenticated ? viewer.user.id : undefined;
 
-  const [clubDirectory, tagDirectory] = await Promise.all([
+  const [clubDirectory, tagDirectory, digestPreferences] = await Promise.all([
     listClubDirectory({ viewerUserId, limit: 100 }),
     listTagDirectory({ viewerUserId }),
+    viewerUserId
+      ? getUserDigestPreferences(viewerUserId)
+      : Promise.resolve({
+          frequency: "daily" as const,
+          drlOnly: false,
+        }),
   ]);
 
   return (
@@ -56,6 +63,7 @@ async function SubscriptionsLoader({ searchParams }: SubscriptionsPageProps) {
       initialSearch={initialSearch}
       initialCategory={initialCategory}
       initialFilter={initialFilter}
+      initialDigestPreferences={digestPreferences}
     />
   );
 }
