@@ -3,6 +3,7 @@ import {
   ensureCalendarFixtures,
   ensureEventGridFixtures,
   ensureProfileFixtures,
+  createSystemFixture,
   mintAdminTestSession,
   prepareCalendarRegistrationFixtures,
 } from "./tests/cypress/tasks";
@@ -11,12 +12,16 @@ export default defineConfig({
   e2e: {
     baseUrl: "http://localhost:3000",
     specPattern: "tests/cypress/e2e/**/*.cy.ts",
+    excludeSpecPattern: process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL
+      ? []
+      : ["tests/cypress/e2e/system/*.cy.ts"],
     supportFile: "tests/cypress/support/e2e.ts",
     setupNodeEvents(on) {
       on("task", {
         ensureCalendarFixtures,
         ensureEventGridFixtures,
         ensureProfileFixtures,
+        createSystemFixture,
         mintAdminTestSession,
         prepareCalendarRegistrationFixtures,
       });

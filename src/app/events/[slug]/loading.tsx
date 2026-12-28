@@ -6,7 +6,7 @@ export default function EventDetailLoading() {
   return (
     <div className={styles.page}>
       <TopNavbar />
-      <main className={styles.main} aria-busy="true" aria-label="Loading event details">
+      <main id="main-content" tabIndex={-1} className={styles.main} aria-busy="true" aria-label="Loading event details">
         <div
           style={{
             height: 20,

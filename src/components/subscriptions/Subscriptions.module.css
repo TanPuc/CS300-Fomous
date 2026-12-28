@@ -8,7 +8,7 @@
   min-height: 100svh;
   background: #fff;
   color: var(--sub-ink);
-  font-family: "Be Vietnam Pro", var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--fomous-font);
   font-size: 14px;
 }
 
@@ -142,7 +142,7 @@
 
 .tab:focus-visible,
 .tabActive:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: -3px;
 }
 
@@ -195,7 +195,7 @@
 }
 
 .searchField input:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 1px;
   border-color: #003f88;
 }
@@ -225,7 +225,7 @@
 }
 
 .inlineClearButton:focus-visible {
-  outline: 2px solid #9bbce0;
+  outline: 2px solid var(--fomous-focus);
   outline-offset: 1px;
 }
 
@@ -251,7 +251,7 @@
 }
 
 .selectWrap select:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 1px;
 }
 
@@ -291,21 +291,8 @@
   box-shadow: 0 1px 2px rgb(31 35 40 / 8%);
 }
 
-.clearLink {
+.clearFilters {
   margin-left: auto;
-  padding: 6px 4px;
-  border: 0;
-  background: transparent;
-  color: #003f88;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.clearLink:hover {
-  text-decoration: underline;
 }
 
 .sectionCard {
@@ -516,7 +503,7 @@
 }
 
 .switchTrack:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
@@ -573,7 +560,7 @@
 .followingButton:focus-visible,
 .primaryButton:focus-visible,
 .colorGuideName:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 

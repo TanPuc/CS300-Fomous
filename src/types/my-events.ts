@@ -1,4 +1,4 @@
-export type EventTab = 'registered' | 'past' | 'saved';
+export type EventTab = 'registered' | 'past';
 
 export type MyEventSyncState = 'NOT_SYNCED' | 'SYNCED' | 'FAILED';
 
@@ -16,10 +16,5 @@ export interface MyEventItem {
   organizerName: string;
   bannerUrl?: string | null;
   syncState: MyEventSyncState;
-}
-
-export interface DrlSummary {
-  eventsAttended: number;
-  pointsEarned: number;
-  registeredDrlEvents: number;
+  canSync: boolean;
 }

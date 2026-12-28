@@ -464,11 +464,10 @@ export default function AdminFeedReviewQueue({
 
       {/* Main Queue / Schedule / Errors Card */}
       <div className={adminStyles.card}>
-        <div className={styles.subTabs} role="tablist" aria-label="Feed views">
+        <div className={styles.subTabs} role="group" aria-label="Feed views">
           <button
             type="button"
-            role="tab"
-            aria-selected={subView === "queue"}
+            aria-pressed={subView === "queue"}
             className={`${styles.subTabBtn} ${
               subView === "queue" ? styles.subTabBtnActive : ""
             }`}
@@ -478,8 +477,7 @@ export default function AdminFeedReviewQueue({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={subView === "runs"}
+            aria-pressed={subView === "runs"}
             className={`${styles.subTabBtn} ${
               subView === "runs" ? styles.subTabBtnActive : ""
             }`}
@@ -489,8 +487,7 @@ export default function AdminFeedReviewQueue({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={subView === "errors"}
+            aria-pressed={subView === "errors"}
             className={`${styles.subTabBtn} ${
               subView === "errors" ? styles.subTabBtnActive : ""
             }`}

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type {
   EventDetails,
@@ -9,6 +9,7 @@ import type {
   ReminderOption,
 } from "@/types/registration";
 import { RegistrationConfirmation } from "./RegistrationConfirmation";
+import Modal from "../shared/Modal";
 
 interface RegistrationFlowModalProps {
   isOpen: boolean;
@@ -52,6 +53,8 @@ export function RegistrationFlowModal({
   const [selectedReminder, setSelectedReminder] =
     useState<ReminderOption>("1_hour");
   const [isLoading, setIsLoading] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(Boolean(initialStep && autoRegisterOnReturn));
+  const [error, setError] = useState("");
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [wasSynced, setWasSynced] = useState(false);
   const [googleCalendarUrl, setGoogleCalendarUrl] = useState<string | null>(
@@ -59,11 +62,12 @@ export function RegistrationFlowModal({
   );
 
   const registerUserRecordOnly = useCallback(async () => {
-    await fetch("/api/events/register", {
+    const response = await fetch("/api/events/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ eventId: event.id, syncCalendar: false }),
     });
+    if (!response.ok) throw new Error("Registration request failed");
   }, [event.id]);
 
   // Clean up OAuth return params after the modal is opened by the parent.
@@ -72,41 +76,40 @@ export function RegistrationFlowModal({
     handledReturnRef.current = true;
 
     if (autoRegisterOnReturn) {
-      void registerUserRecordOnly().then(() => onRegistered?.());
+      void registerUserRecordOnly()
+        .then(() => onRegistered?.())
+        .catch(() => {
+          setError("We couldn’t confirm your registration. Try registering again.");
+          setStep("CONFIRM");
+        })
+        .finally(() => setIsRestoring(false));
     }
-    router.replace(pathname, { scroll: false });
-  }, [initialStep, autoRegisterOnReturn, registerUserRecordOnly, router, pathname, onRegistered]);
+    const url = new URL(window.location.href);
+    for (const key of ["eventId", "calendarLinked", "calendarError"]) {
+      url.searchParams.delete(key);
+    }
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [initialStep, autoRegisterOnReturn, registerUserRecordOnly, onRegistered]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen || typeof document === "undefined") return null;
+  if (!isOpen) return null;
 
   const handleRegisterWithoutSync = async () => {
     setIsLoading(true);
+    setError("");
     try {
-      await fetch("/api/events/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventId: event.id, syncCalendar: false }),
-      });
-    } catch {
-      // Best-effort: still show the non-synced success state.
-    } finally {
+      await registerUserRecordOnly();
       setWasSynced(false);
       setStep("SUCCESS");
-      setIsLoading(false);
       onRegistered?.();
+    } catch {
+      setError("We couldn’t confirm your registration. Try again.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const handleStartSyncFlow = () => {
+    setError("");
     if (hasGoogleCalendarLinked) {
       setStep("REMINDER");
     } else {
@@ -118,7 +121,7 @@ export function RegistrationFlowModal({
     setIsRedirecting(true);
     const params = new URLSearchParams({
       eventId: event.id,
-      returnTo: pathname,
+      returnTo: pathname + window.location.search,
     });
     // Full navigation required: this API route redirects to Google OAuth.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -129,6 +132,7 @@ export function RegistrationFlowModal({
 
   const handleCompleteSync = async () => {
     setIsLoading(true);
+    setError("");
     try {
       const res = await fetch("/api/events/register", {
         method: "POST",
@@ -141,13 +145,16 @@ export function RegistrationFlowModal({
       });
 
       const data = (await res.json()) as {
+        registered?: boolean;
         syncStatus?: string;
         calendarEventUrl?: string;
       };
 
-      if (!res.ok || data.syncStatus === "FAILED") {
-        // Registration is saved by the API before sync is attempted.
-        onRegistered?.();
+      if (!res.ok || !data.registered) {
+        throw new Error("Registration request failed");
+      }
+      onRegistered?.();
+      if (data.syncStatus !== "SYNCED") {
         setStep("SYNC_FAILED");
         return;
       }
@@ -155,11 +162,8 @@ export function RegistrationFlowModal({
       setWasSynced(true);
       setGoogleCalendarUrl(data.calendarEventUrl || "https://calendar.google.com");
       setStep("SUCCESS");
-      onRegistered?.();
     } catch {
-      // Registration may already be saved server-side; keep UI consistent.
-      onRegistered?.();
-      setStep("SYNC_FAILED");
+      setError("We couldn’t complete the request. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -167,25 +171,33 @@ export function RegistrationFlowModal({
 
   const handleCancelRegistration = async () => {
     setIsLoading(true);
+    setError("");
     try {
-      await fetch(`/api/events/register?eventId=${encodeURIComponent(event.id)}`, {
+      const response = await fetch(`/api/events/register?eventId=${encodeURIComponent(event.id)}`, {
         method: "DELETE",
       });
+      if (!response.ok) throw new Error("Cancellation request failed");
       onUnregistered?.();
       onClose();
+    } catch {
+      setError("We couldn’t confirm the cancellation. Try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  return (
+    <Modal
+      aria-label="Event registration"
+      busy={isLoading || isRedirecting || isRestoring}
+      onDismiss={onClose}
+      style={{ maxWidth: 448 }}
     >
-      {step === "CONFIRM" && (
+      {error && <p role="alert" className="border-b border-red-200 bg-red-50 px-6 py-3 text-sm text-red-800">{error}</p>}
+      {isRestoring && (
+        <p role="status" className="p-6 text-sm text-slate-700">Confirming your registration…</p>
+      )}
+      {!isRestoring && step === "CONFIRM" && (
         <RegistrationConfirmation
           event={event}
           isSubmitting={isLoading}
@@ -196,8 +208,8 @@ export function RegistrationFlowModal({
         />
       )}
 
-      {step === "OAUTH_CONSENT" && (
-        <div className="flex min-h-[420px] w-full max-w-md flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {!isRestoring && step === "OAUTH_CONSENT" && (
+        <div className="p-6">
           <div>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-200 font-bold text-slate-600">
@@ -231,7 +243,7 @@ export function RegistrationFlowModal({
             </p>
           </div>
 
-          <div className="mt-8 flex justify-end gap-2.5">
+          <div className="mt-6 flex flex-wrap justify-end gap-2.5">
             <button
               type="button"
               onClick={() => setStep("CONFIRM")}
@@ -244,7 +256,7 @@ export function RegistrationFlowModal({
               type="button"
               onClick={handleGoogleOAuth}
               disabled={isLoading || isRedirecting}
-              className="rounded-lg bg-[#0B4F9F] px-5 py-2 text-sm font-semibold text-white hover:bg-[#093E7D]"
+              className="rounded-lg bg-[var(--fomous-blue)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
             >
               {isRedirecting ? "Connecting..." : "Continue to Google"}
             </button>
@@ -252,8 +264,8 @@ export function RegistrationFlowModal({
         </div>
       )}
 
-      {step === "REMINDER" && (
-        <div className="flex min-h-[420px] w-full max-w-md flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {!isRestoring && step === "REMINDER" && (
+        <div className="p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900">
               {justConnected ? "You’re registered — add to Google Calendar" : "Add to Google Calendar"}
@@ -277,7 +289,6 @@ export function RegistrationFlowModal({
                 return (
                   <label
                     key={option.id}
-                    onClick={() => setSelectedReminder(option.id)}
                     className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-sm font-medium transition ${
                       isSelected
                         ? "border-blue-500 bg-blue-50/60 text-slate-900"
@@ -298,7 +309,7 @@ export function RegistrationFlowModal({
             </div>
           </div>
 
-          <div className="mt-8 flex justify-end gap-2.5">
+          <div className="mt-6 flex flex-wrap justify-end gap-2.5">
             <button
               type="button"
               onClick={() =>
@@ -313,7 +324,7 @@ export function RegistrationFlowModal({
               type="button"
               onClick={handleCompleteSync}
               disabled={isLoading}
-              className="rounded-lg bg-[#0B4F9F] px-5 py-2 text-sm font-semibold text-white hover:bg-[#093E7D]"
+              className="rounded-lg bg-[var(--fomous-blue)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
             >
               {isLoading ? "Adding..." : "Add to calendar"}
             </button>
@@ -321,8 +332,8 @@ export function RegistrationFlowModal({
         </div>
       )}
 
-      {step === "SUCCESS" && (
-        <div className="flex min-h-[400px] w-full max-w-md flex-col items-center justify-between rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+      {!isRestoring && step === "SUCCESS" && (
+        <div className="p-6 text-center">
           <div className="mt-4 flex flex-col items-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-teal-700">
               <svg
@@ -372,22 +383,19 @@ export function RegistrationFlowModal({
                 Open in Google Calendar
               </a>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                router.push("/dashboard");
-              }}
-              className="w-full rounded-lg bg-[#0B4F9F] py-2.5 text-sm font-semibold text-white hover:bg-[#093E7D]"
+            <Link
+              href="/profile?tab=my-events"
+              onClick={onClose}
+              className="block w-full rounded-lg bg-[var(--fomous-blue)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
             >
-              Go to Dashboard
-            </button>
+              View My Events
+            </Link>
           </div>
         </div>
       )}
 
-      {step === "SYNC_FAILED" && (
-        <div className="flex min-h-[400px] w-full max-w-md flex-col justify-between rounded-2xl border border-red-400 bg-white p-6 shadow-sm">
+      {!isRestoring && step === "SYNC_FAILED" && (
+        <div className="p-6">
           <div>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100 font-bold text-red-700">
@@ -416,7 +424,7 @@ export function RegistrationFlowModal({
               type="button"
               onClick={handleCompleteSync}
               disabled={isLoading}
-              className="w-full rounded-lg bg-[#0B4F9F] py-2.5 text-sm font-semibold text-white hover:bg-[#093E7D]"
+              className="w-full rounded-lg bg-[var(--fomous-blue)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
             >
               {isLoading ? "Retrying..." : "Retry sync"}
             </button>
@@ -438,7 +446,7 @@ export function RegistrationFlowModal({
               type="button"
               onClick={handleCancelRegistration}
               disabled={isLoading}
-              className="pt-1 text-xs font-semibold text-[#0B4F9F] hover:underline"
+              className="pt-1 text-xs font-semibold text-[var(--fomous-blue)] hover:underline"
             >
               Cancel registration
             </button>
@@ -446,8 +454,8 @@ export function RegistrationFlowModal({
         </div>
       )}
 
-      {step === "CONNECT_FAILED" && (
-        <div className="flex min-h-[400px] w-full max-w-md flex-col justify-between rounded-2xl border border-red-400 bg-white p-6 shadow-sm">
+      {!isRestoring && step === "CONNECT_FAILED" && (
+        <div className="p-6">
           <div>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100 font-bold text-red-700">
@@ -475,7 +483,7 @@ export function RegistrationFlowModal({
               type="button"
               onClick={() => setStep("OAUTH_CONSENT")}
               disabled={isLoading}
-              className="w-full rounded-lg bg-[#0B4F9F] py-2.5 text-sm font-semibold text-white hover:bg-[#093E7D]"
+              className="w-full rounded-lg bg-[var(--fomous-blue)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
             >
               Try connecting again
             </button>
@@ -497,7 +505,7 @@ export function RegistrationFlowModal({
               type="button"
               onClick={handleCancelRegistration}
               disabled={isLoading}
-              className="pt-1 text-xs font-semibold text-[#0B4F9F] hover:underline"
+              className="pt-1 text-xs font-semibold text-[var(--fomous-blue)] hover:underline"
             >
               Cancel registration
             </button>
@@ -505,8 +513,8 @@ export function RegistrationFlowModal({
         </div>
       )}
 
-      {step === "LOGGED_OUT" && (
-        <div className="flex min-h-[400px] w-full max-w-md flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {!isRestoring && step === "LOGGED_OUT" && (
+        <div className="p-6">
           <div>
             <h2 className="text-xl font-bold text-slate-900">
               Sign in to register
@@ -525,7 +533,7 @@ export function RegistrationFlowModal({
                   `/auth/login?returnTo=${encodeURIComponent(`/events/${event.slug}`)}`,
                 )
               }
-              className="w-full rounded-lg bg-[#0B4F9F] py-2.5 text-sm font-semibold text-white hover:bg-[#093E7D]"
+              className="w-full rounded-lg bg-[var(--fomous-blue)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
             >
               Sign in
             </button>
@@ -543,7 +551,6 @@ export function RegistrationFlowModal({
           </div>
         </div>
       )}
-    </div>,
-    document.body,
+    </Modal>
   );
 }

@@ -7,7 +7,7 @@
   min-height: 100svh;
   background: #fff;
   color: var(--event-ink);
-  font-family: "Be Vietnam Pro", var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--fomous-font);
   font-size: 14px;
 }
 
@@ -35,7 +35,7 @@
 }
 
 .backLink:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 3px;
 }
 
@@ -86,7 +86,7 @@
 }
 
 .bannerTrigger:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: -3px;
 }
 
@@ -137,16 +137,25 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-top: 12px;
 }
 
-.eventHeading h1 {
+.eventHeading h1,
+.eventHeading h2 {
   margin: 0;
   font-size: 32px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.25;
   text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.eventSummary {
+  margin: 8px 0 0;
+  color: #505965;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .previewNote {
@@ -575,7 +584,7 @@ a.calendarButton:hover {
 }
 
 .hostLink:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 3px;
 }
 
@@ -694,7 +703,8 @@ a.followButton:hover {
     height: auto;
   }
 
-  .eventHeading h1 {
+  .eventHeading h1,
+  .eventHeading h2 {
     font-size: 26px;
   }
 

@@ -22,7 +22,7 @@ export default async function CreateEventPage() {
   return (
     <div className={styles.page}>
       <TopNavbar role={role} />
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <EventFormWorkspace
           mode="create"
           clubs={clubs}

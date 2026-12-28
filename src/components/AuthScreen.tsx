@@ -14,7 +14,7 @@ export default function AuthScreen({
   const isRegister = mode === "register";
 
   return (
-    <main className={styles.screen}>
+    <main className={styles.screen} id="main-content" tabIndex={-1}>
       <section className={styles.story} aria-label="About Fomous">
         <div className={styles.storyContent}>
           <div className={styles.heroVisual} aria-hidden="true" />
@@ -36,7 +36,7 @@ export default function AuthScreen({
       <section className={styles.authPanel} aria-labelledby="fomous-wordmark">
         <div className={styles.authContent}>
           <h1 className={styles.wordmark} id="fomous-wordmark">
-            <FomousWordmark />
+            <FomousWordmark size={48} />
           </h1>
 
           {email ? (
@@ -61,6 +61,7 @@ export default function AuthScreen({
               </p>
 
               <form className={styles.form} action="/auth/login?returnTo=%2Fevents" method="get">
+                <input type="hidden" name="returnTo" value="/events" />
                 {isRegister && (
                   <input type="hidden" name="screen_hint" value="signup" />
                 )}
@@ -70,7 +71,7 @@ export default function AuthScreen({
                     className={styles.label}
                     htmlFor={isRegister ? "register-identifier" : "login-hint"}
                   >
-                    {isRegister ? "Email or student ID" : "Username"}
+                    {isRegister ? "Email or student ID" : "Username or student ID"}
                   </label>
                   <input
                     className={styles.input}
@@ -78,15 +79,9 @@ export default function AuthScreen({
                     name="login_hint"
                     type="text"
                     autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     maxLength={254}
-                    placeholder={
-                      isRegister
-                        ? "Enter your email or student ID"
-                        : "Username or student ID"
-                    }
-                    aria-describedby={
-                      isRegister ? "signup-password-hint" : "login-password-hint"
-                    }
                     required
                   />
                 </div>
@@ -104,7 +99,9 @@ export default function AuthScreen({
 
               <a
                 className={styles.googleButton}
-                href="/auth/login?connection=google-oauth2&returnTo=%2Fevents"
+                href={isRegister
+                  ? "/auth/login?connection=google-oauth2&returnTo=%2Fevents&screen_hint=signup"
+                  : "/auth/login?connection=google-oauth2&returnTo=%2Fevents"}
               >
                 <span className={styles.googleMark} aria-hidden="true">
                   G
@@ -122,6 +119,9 @@ export default function AuthScreen({
                   {isRegister ? "Sign in" : "Register"}
                 </a>
               </div>
+              <Link className={styles.browseLink} href="/events">
+                Browse events as a guest
+              </Link>
             </>
           )}
         </div>

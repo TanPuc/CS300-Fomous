@@ -359,18 +359,16 @@ export default function OrganizerEventManageView({
       <section className={styles.card}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-wrap items-start gap-4 min-w-0 flex-1">
-            <div className="h-24 w-44 shrink-0 overflow-hidden rounded-lg bg-[#e5e7eb] grid place-items-center text-xs font-semibold text-[#505965]">
-              {event.bannerUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
+            {event.bannerUrl && (
+              <div className="h-24 w-44 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={event.bannerUrl}
-                  alt={event.title}
+                  alt=""
                   className="h-full w-full object-cover"
                 />
-              ) : (
-                <span>Event banner</span>
-              )}
-            </div>
+              </div>
+            )}
 
             <div className="grid gap-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2">

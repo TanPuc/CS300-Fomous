@@ -40,4 +40,10 @@ it("positions concurrent and overnight events on the week and day timelines", ()
   }
   visit("month");
   cy.contains("h2", "December 2026").should("be.visible");
+  cy.get('[aria-label="Calendar period"]').within(() => {
+    cy.contains("button", /^week$/i).click();
+    cy.contains("button", /^week$/i).should("have.attr", "aria-pressed", "true");
+    cy.contains("button", /^day$/i).click();
+  });
+  cy.location("search").should("include", "scale=day");
 });

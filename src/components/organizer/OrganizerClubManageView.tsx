@@ -1,5 +1,7 @@
 "use client";
 
+import Modal from "../shared/Modal";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -506,7 +508,7 @@ export default function OrganizerClubManageView({
     );
 
   return (
-    <main className={styles.main}>
+    <main id="main-content" tabIndex={-1} className={styles.main}>
       <Link className={styles.backLink} href="/organizer?section=clubs">
         ← Back to My Clubs
       </Link>
@@ -606,11 +608,10 @@ export default function OrganizerClubManageView({
         </div>
       )}
 
-      <div className={styles.tabs} role="tablist" aria-label="Club sections">
+      <div className={styles.tabs} role="group" aria-label="Club sections">
         <button
           type="button"
-          role="tab"
-          aria-selected={activeTab === "members"}
+          aria-pressed={activeTab === "members"}
           className={`${styles.tab} ${activeTab === "members" ? styles.tabActive : ""}`}
           onClick={() => setTab("members")}
         >
@@ -618,8 +619,7 @@ export default function OrganizerClubManageView({
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={activeTab === "notifications"}
+          aria-pressed={activeTab === "notifications"}
           className={`${styles.tab} ${activeTab === "notifications" ? styles.tabActive : ""}`}
           onClick={() => setTab("notifications")}
         >
@@ -627,8 +627,7 @@ export default function OrganizerClubManageView({
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={activeTab === "profile"}
+          aria-pressed={activeTab === "profile"}
           className={`${styles.tab} ${activeTab === "profile" ? styles.tabActive : ""}`}
           onClick={() => setTab("profile")}
         >
@@ -1314,276 +1313,249 @@ export default function OrganizerClubManageView({
 
       {/* Add Student Dialog */}
       {addOpen && (
-        <div
-          className={styles.backdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !memberActionBusy) {
-              setAddOpen(false);
-            }
-          }}
+        <Modal
+          onDismiss={() => setAddOpen(false)}
+          busy={memberActionBusy}
+          aria-labelledby="add-student-title"
+          className={styles.dialog}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="add-student-title"
-            className={styles.dialog}
-          >
-            <h2 id="add-student-title" className={styles.dialogTitle}>
-              Add Student to {club.name}
-            </h2>
+          <h2 id="add-student-title" className={styles.dialogTitle}>
+            Add Student to {club.name}
+          </h2>
 
-            {memberModalError && (
-              <div role="alert" className={styles.errorBanner}>
-                <span>{memberModalError}</span>
-              </div>
+          {memberModalError && (
+            <div role="alert" className={styles.errorBanner}>
+              <span>{memberModalError}</span>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => void handleAddStudent(e)}
+            className="grid gap-3.5"
+          >
+            <div className={styles.field}>
+              <label htmlFor="add-student-search" className={styles.fieldLabel}>
+                Search student by name, email, or student ID
+              </label>
+              <input
+                id="add-student-search"
+                type="search"
+                className={styles.input}
+                placeholder="Type name, email, or MSSV..."
+                value={candidateQuery}
+                onChange={(e) => {
+                  const val = e.currentTarget.value;
+                  setCandidateQuery(val);
+                  if (!val.trim()) setCandidates([]);
+                }}
+              />
+            </div>
+
+            {candidatesLoading && (
+              <p className="m-0 text-xs text-[#505965]">
+                Searching accounts…
+              </p>
             )}
 
-            <form
-              onSubmit={(e) => void handleAddStudent(e)}
-              className="grid gap-3.5"
-            >
-              <div className={styles.field}>
-                <label htmlFor="add-student-search" className={styles.fieldLabel}>
-                  Search student by name, email, or student ID
-                </label>
-                <input
-                  id="add-student-search"
-                  type="search"
-                  className={styles.input}
-                  placeholder="Type name, email, or MSSV..."
-                  value={candidateQuery}
-                  onChange={(e) => {
-                    const val = e.currentTarget.value;
-                    setCandidateQuery(val);
-                    if (!val.trim()) setCandidates([]);
-                  }}
-                />
-              </div>
-
-              {candidatesLoading && (
-                <p className="m-0 text-xs text-[#505965]">
-                  Searching accounts…
-                </p>
-              )}
-
-              {candidates.length > 0 && (
-                <div className="max-h-48 overflow-y-auto rounded-lg border border-[#d8dce2] p-1.5 grid gap-1">
-                  {candidates.map((c) => {
-                    const alreadyInClub = Boolean(c.existingClubRole);
-                    const isSelected = selectedCandidate?.id === c.id;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        disabled={alreadyInClub}
-                        className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs border ${
-                          isSelected
-                            ? "border-[#003f88] bg-[#eef3fa]"
-                            : "border-transparent hover:bg-[#f6f8fa]"
-                        } ${alreadyInClub ? "opacity-55 cursor-not-allowed" : "cursor-pointer"}`}
-                        onClick={() => setSelectedCandidate(c)}
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-[#1f2328]">
-                            {c.fullName}{" "}
-                            {c.studentId ? `(${c.studentId})` : ""}
-                          </div>
-                          <div className="text-[#505965] truncate">
-                            {c.email}
-                          </div>
+            {candidates.length > 0 && (
+              <div className="max-h-48 overflow-y-auto rounded-lg border border-[#d8dce2] p-1.5 grid gap-1">
+                {candidates.map((c) => {
+                  const alreadyInClub = Boolean(c.existingClubRole);
+                  const isSelected = selectedCandidate?.id === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={alreadyInClub}
+                      className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs border ${
+                        isSelected
+                          ? "border-[#003f88] bg-[#eef3fa]"
+                          : "border-transparent hover:bg-[#f6f8fa]"
+                      } ${alreadyInClub ? "opacity-55 cursor-not-allowed" : "cursor-pointer"}`}
+                      onClick={() => setSelectedCandidate(c)}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#1f2328]">
+                          {c.fullName}{" "}
+                          {c.studentId ? `(${c.studentId})` : ""}
                         </div>
-                        <span className="font-bold text-[#003f88] shrink-0">
-                          {alreadyInClub
-                            ? `Already ${c.existingClubRole}`
-                            : isSelected
-                              ? "Selected"
-                              : "Select"}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className={styles.field}>
-                <label htmlFor="add-student-title-input" className={styles.fieldLabel}>
-                  Title / Committee Role (optional)
-                </label>
-                <input
-                  id="add-student-title-input"
-                  type="text"
-                  className={styles.input}
-                  maxLength={100}
-                  value={newMemberTitle}
-                  placeholder="e.g. Media Team, Logistics Member"
-                  onChange={(e) => setNewMemberTitle(e.currentTarget.value)}
-                />
-              </div>
-
-              <div className={styles.field}>
-                <label htmlFor="add-student-notes" className={styles.fieldLabel}>
-                  Internal Notes (optional)
-                </label>
-                <input
-                  id="add-student-notes"
-                  type="text"
-                  className={styles.input}
-                  maxLength={300}
-                  value={newMemberNotes}
-                  placeholder="e.g. Fall 2026 cohort"
-                  onChange={(e) => setNewMemberNotes(e.currentTarget.value)}
-                />
-              </div>
-
-              <div className={styles.dialogFooter}>
-                <button
-                  type="button"
-                  className={styles.button}
-                  disabled={memberActionBusy}
-                  onClick={() => setAddOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`${styles.button} ${styles.primaryButton}`}
-                  disabled={!selectedCandidate || memberActionBusy}
-                >
-                  {memberActionBusy ? "Adding..." : "Add to Roster"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Member Dialog */}
-      {editMemberTarget && (
-        <div
-          className={styles.backdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !memberActionBusy) {
-              setEditMemberTarget(null);
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-member-title"
-            className={styles.dialog}
-          >
-            <h2 id="edit-member-title" className={styles.dialogTitle}>
-              Update Member: {editMemberTarget.fullName}
-            </h2>
-
-            {memberModalError && (
-              <div role="alert" className={styles.errorBanner}>
-                <span>{memberModalError}</span>
+                        <div className="text-[#505965] truncate">
+                          {c.email}
+                        </div>
+                      </div>
+                      <span className="font-bold text-[#003f88] shrink-0">
+                        {alreadyInClub
+                          ? `Already ${c.existingClubRole}`
+                          : isSelected
+                            ? "Selected"
+                            : "Select"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            <form
-              onSubmit={(e) => void handleEditMember(e)}
-              className="grid gap-3.5"
-            >
-              <div className={styles.field}>
-                <label htmlFor="edit-member-role-title" className={styles.fieldLabel}>
-                  Title / Committee Role
-                </label>
-                <input
-                  id="edit-member-role-title"
-                  type="text"
-                  className={styles.input}
-                  maxLength={100}
-                  value={editMemberTitle}
-                  onChange={(e) => setEditMemberTitle(e.currentTarget.value)}
-                />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="edit-member-notes" className={styles.fieldLabel}>
-                  Internal Notes
-                </label>
-                <input
-                  id="edit-member-notes"
-                  type="text"
-                  className={styles.input}
-                  maxLength={300}
-                  value={editMemberNotes}
-                  onChange={(e) => setEditMemberNotes(e.currentTarget.value)}
-                />
-              </div>
-              <div className={styles.dialogFooter}>
-                <button
-                  type="button"
-                  className={styles.button}
-                  disabled={memberActionBusy}
-                  onClick={() => setEditMemberTarget(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`${styles.button} ${styles.primaryButton}`}
-                  disabled={memberActionBusy}
-                >
-                  {memberActionBusy ? "Saving..." : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <div className={styles.field}>
+              <label htmlFor="add-student-title-input" className={styles.fieldLabel}>
+                Title / Committee Role (optional)
+              </label>
+              <input
+                id="add-student-title-input"
+                type="text"
+                className={styles.input}
+                maxLength={100}
+                value={newMemberTitle}
+                placeholder="e.g. Media Team, Logistics Member"
+                onChange={(e) => setNewMemberTitle(e.currentTarget.value)}
+              />
+            </div>
 
-      {/* Remove Member Dialog */}
-      {removeMemberTarget && (
-        <div
-          className={styles.backdrop}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !memberActionBusy) {
-              setRemoveMemberTarget(null);
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="remove-member-title"
-            className={styles.dialog}
-          >
-            <h2 id="remove-member-title" className={styles.dialogTitle}>
-              Remove {removeMemberTarget.fullName}?
-            </h2>
-            <p className={styles.dialogBody}>
-              Removing <strong>{removeMemberTarget.fullName}</strong> removes
-              them from {club.name}&apos;s member roster. Their Fomous student
-              account remains active.
-            </p>
-            {memberModalError && (
-              <div role="alert" className={styles.errorBanner}>
-                <span>{memberModalError}</span>
-              </div>
-            )}
+            <div className={styles.field}>
+              <label htmlFor="add-student-notes" className={styles.fieldLabel}>
+                Internal Notes (optional)
+              </label>
+              <input
+                id="add-student-notes"
+                type="text"
+                className={styles.input}
+                maxLength={300}
+                value={newMemberNotes}
+                placeholder="e.g. Fall 2026 cohort"
+                onChange={(e) => setNewMemberNotes(e.currentTarget.value)}
+              />
+            </div>
+
             <div className={styles.dialogFooter}>
               <button
                 type="button"
                 className={styles.button}
                 disabled={memberActionBusy}
-                onClick={() => setRemoveMemberTarget(null)}
+                onClick={() => setAddOpen(false)}
               >
-                Keep Member
+                Cancel
               </button>
               <button
-                type="button"
-                className={`${styles.button} ${styles.dangerButton}`}
-                disabled={memberActionBusy}
-                onClick={() => void handleRemoveMember()}
+                type="submit"
+                className={`${styles.button} ${styles.primaryButton}`}
+                disabled={!selectedCandidate || memberActionBusy}
               >
-                {memberActionBusy ? "Removing..." : "Remove Member"}
+                {memberActionBusy ? "Adding..." : "Add to Roster"}
               </button>
             </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit Member Dialog */}
+      {editMemberTarget && (
+        <Modal
+          onDismiss={() => setEditMemberTarget(null)}
+          busy={memberActionBusy}
+          aria-labelledby="edit-member-title"
+          className={styles.dialog}
+        >
+          <h2 id="edit-member-title" className={styles.dialogTitle}>
+            Update Member: {editMemberTarget.fullName}
+          </h2>
+
+          {memberModalError && (
+            <div role="alert" className={styles.errorBanner}>
+              <span>{memberModalError}</span>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => void handleEditMember(e)}
+            className="grid gap-3.5"
+          >
+            <div className={styles.field}>
+              <label htmlFor="edit-member-role-title" className={styles.fieldLabel}>
+                Title / Committee Role
+              </label>
+              <input
+                id="edit-member-role-title"
+                type="text"
+                className={styles.input}
+                maxLength={100}
+                value={editMemberTitle}
+                onChange={(e) => setEditMemberTitle(e.currentTarget.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="edit-member-notes" className={styles.fieldLabel}>
+                Internal Notes
+              </label>
+              <input
+                id="edit-member-notes"
+                type="text"
+                className={styles.input}
+                maxLength={300}
+                value={editMemberNotes}
+                onChange={(e) => setEditMemberNotes(e.currentTarget.value)}
+              />
+            </div>
+            <div className={styles.dialogFooter}>
+              <button
+                type="button"
+                className={styles.button}
+                disabled={memberActionBusy}
+                onClick={() => setEditMemberTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={`${styles.button} ${styles.primaryButton}`}
+                disabled={memberActionBusy}
+              >
+                {memberActionBusy ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Remove Member Dialog */}
+      {removeMemberTarget && (
+        <Modal
+          onDismiss={() => setRemoveMemberTarget(null)}
+          busy={memberActionBusy}
+          aria-labelledby="remove-member-title"
+          className={styles.dialog}
+        >
+          <h2 id="remove-member-title" className={styles.dialogTitle}>
+            Remove {removeMemberTarget.fullName}?
+          </h2>
+          <p className={styles.dialogBody}>
+            Removing <strong>{removeMemberTarget.fullName}</strong> removes
+            them from {club.name}&apos;s member roster. Their Fomous student
+            account remains active.
+          </p>
+          {memberModalError && (
+            <div role="alert" className={styles.errorBanner}>
+              <span>{memberModalError}</span>
+            </div>
+          )}
+          <div className={styles.dialogFooter}>
+            <button
+              type="button"
+              className={styles.button}
+              disabled={memberActionBusy}
+              onClick={() => setRemoveMemberTarget(null)}
+            >
+              Keep Member
+            </button>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.dangerButton}`}
+              disabled={memberActionBusy}
+              onClick={() => void handleRemoveMember()}
+            >
+              {memberActionBusy ? "Removing..." : "Remove Member"}
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
     </main>
   );

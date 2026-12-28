@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { NotificationItemDto } from "@/lib/clubs/types";
 import styles from "./TopNavbar.module.css";
@@ -51,15 +51,21 @@ export default function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [actionError, setActionError] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
+    setActionError("");
     try {
       const res = await fetch("/api/notifications?limit=15", {
         cache: "no-store",
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Notifications request failed");
       const body = (await res.json()) as {
         data?: NotificationItemDto[];
         meta?: { unreadCount?: number };
@@ -67,7 +73,7 @@ export default function NotificationBell() {
       setItems(body.data ?? []);
       setUnreadCount(body.meta?.unreadCount ?? 0);
     } catch {
-      // Keep bell resilient if offline
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -100,7 +106,7 @@ export default function NotificationBell() {
   useEffect(() => {
     if (!open) return;
 
-    const handleMouseDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (
         wrapRef.current &&
         !wrapRef.current.contains(event.target as Node)
@@ -109,15 +115,16 @@ export default function NotificationBell() {
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && wrapRef.current?.contains(document.activeElement)) {
         setOpen(false);
+        buttonRef.current?.focus();
       }
     };
 
-    window.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
@@ -125,14 +132,18 @@ export default function NotificationBell() {
   const handleMarkAllRead = async () => {
     if (markingAll || unreadCount === 0) return;
     setMarkingAll(true);
+    setActionError("");
     try {
       const res = await fetch("/api/notifications", { method: "PATCH" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Mark read request failed");
       const nowIso = new Date().toISOString();
       setItems((prev) =>
         prev.map((item) => ({ ...item, readAt: item.readAt ?? nowIso })),
       );
       setUnreadCount(0);
+      buttonRef.current?.focus();
+    } catch {
+      setActionError("Couldn’t mark notifications as read. Try again.");
     } finally {
       setMarkingAll(false);
     }
@@ -155,12 +166,21 @@ export default function NotificationBell() {
     setOpen(false);
     if (item.href) {
       router.push(item.href);
+    } else {
+      buttonRef.current?.focus();
     }
   };
 
   return (
-    <div ref={wrapRef} className={styles.notificationWrap}>
+    <div
+      ref={wrapRef}
+      className={styles.notificationWrap}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
+        ref={buttonRef}
         className={styles.notification}
         type="button"
         aria-label={
@@ -169,7 +189,7 @@ export default function NotificationBell() {
             : "Notifications"
         }
         aria-expanded={open}
-        aria-haspopup="dialog"
+        aria-controls={open ? listId : undefined}
         onClick={() => {
           const next = !open;
           setOpen(next);
@@ -186,7 +206,8 @@ export default function NotificationBell() {
 
       {open && (
         <div
-          role="dialog"
+          id={listId}
+          role="region"
           aria-label="Notifications"
           className={styles.notificationPopover}
         >
@@ -205,8 +226,16 @@ export default function NotificationBell() {
           </div>
 
           <div className={styles.notificationList}>
-            {loading && items.length === 0 ? (
-              <p className={styles.notificationEmpty}>Loading notifications…</p>
+            {actionError && <p className={styles.notificationEmpty} role="alert">{actionError}</p>}
+            {loadError ? (
+              <p className={styles.notificationEmpty} role="alert">
+                Couldn’t load notifications.{" "}
+                <button type="button" className={styles.notificationMarkAll} onClick={() => void loadNotifications()}>
+                  Try again
+                </button>
+              </p>
+            ) : loading && items.length === 0 ? (
+              <p className={styles.notificationEmpty} role="status">Loading notifications…</p>
             ) : items.length === 0 ? (
               <p className={styles.notificationEmpty}>
                 You are all caught up. Club announcements and event updates appear

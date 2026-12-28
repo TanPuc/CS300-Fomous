@@ -4,7 +4,6 @@ import {
   cardByTitle,
   expectResultCount,
   tab,
-  filterSelect,
 } from "../../support/event-grid";
 
 describe("Event Grid lifecycle tabs", () => {
@@ -13,8 +12,7 @@ describe("Event Grid lifecycle tabs", () => {
     expectResultCount(6);
 
     tab("Happening Now").click();
-    tab("Happening Now").should("have.attr", "aria-selected", "true");
-    filterSelect("Filter by status").should("have.value", "happening_now");
+    tab("Happening Now").should("have.attr", "aria-pressed", "true");
     expectResultCount(2);
     cards().should("have.length", 2);
 
@@ -26,8 +24,7 @@ describe("Event Grid lifecycle tabs", () => {
     });
 
     tab("Past").click();
-    tab("Past").should("have.attr", "aria-selected", "true");
-    filterSelect("Filter by status").should("have.value", "archived");
+    tab("Past").should("have.attr", "aria-pressed", "true");
     expectResultCount(2);
     cardByTitle("Data Day: Student Research Talks").within(() => {
       cy.contains("button", "Event ended").should("be.disabled");
@@ -36,8 +33,8 @@ describe("Event Grid lifecycle tabs", () => {
       cy.contains("button", "Event ended").should("be.disabled");
     });
 
-    filterSelect("Filter by status").select("all");
+    tab("All").click();
     expectResultCount(10);
-    cy.get('[role="tab"][aria-selected="true"]').should("not.exist");
+    cy.get('[aria-label="Event time period"] button[aria-pressed="true"]').should("have.text", "All");
   });
 });

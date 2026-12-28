@@ -1,6 +1,7 @@
 "use client";
 
 import type { DateWindow, EventLifecycle, EventTagDto } from "@/lib/events/types";
+import ClearFiltersButton from "../shared/ClearFiltersButton";
 import styles from "./EventFilters.module.css";
 
 export type EventPeriod = "all" | EventLifecycle;
@@ -17,13 +18,11 @@ type EventFiltersProps = {
   clubs: ClubFilterOption[];
   tag: string;
   dateWindow: DateWindow;
-  period: EventPeriod;
   club: string;
   drlOnly: boolean;
   isLoadingOptions?: boolean;
   onTagChange: (value: string) => void;
   onDateWindowChange: (value: DateWindow) => void;
-  onPeriodChange: (value: EventPeriod) => void;
   onClubChange: (value: string) => void;
   onDrlChange: () => void;
   onClear: () => void;
@@ -34,13 +33,11 @@ export default function EventFilters({
   clubs,
   tag,
   dateWindow,
-  period,
   club,
   drlOnly,
   isLoadingOptions = false,
   onTagChange,
   onDateWindowChange,
-  onPeriodChange,
   onClubChange,
   onDrlChange,
   onClear,
@@ -80,21 +77,6 @@ export default function EventFilters({
       </label>
 
       <label className={styles.selectWrap}>
-        <span className={styles.srOnly}>Filter by status</span>
-        <select
-          value={period}
-          onChange={(event) =>
-            onPeriodChange(event.currentTarget.value as EventPeriod)
-          }
-        >
-          <option value="all">Status</option>
-          <option value="upcoming">Upcoming</option>
-          <option value="happening_now">Happening now</option>
-          <option value="archived">Past</option>
-        </select>
-      </label>
-
-      <label className={styles.selectWrap}>
         <span className={styles.srOnly}>Filter by club</span>
         <select
           value={club}
@@ -123,9 +105,7 @@ export default function EventFilters({
         DRL only
       </button>
 
-      <button className={styles.clearButton} type="button" onClick={onClear}>
-        Clear filters
-      </button>
+      <ClearFiltersButton className={styles.clearButton} onClick={onClear} />
     </section>
   );
 }
