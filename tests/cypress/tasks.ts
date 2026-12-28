@@ -184,6 +184,7 @@ export async function createSystemFixture(options: {
   pastRegistration?: boolean;
   feed?: boolean;
   activeRun?: boolean;
+  clubNamePrefix?: string;
 } = {}) {
   const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
   const secret = process.env.AUTH0_SECRET;
@@ -217,7 +218,11 @@ export async function createSystemFixture(options: {
     const organizer = await alias("organizer", "club_organizer");
     const otherOrganizer = await alias("outside", "club_organizer");
     const admin = await alias("administrator", "platform_admin");
-    const club = { id: "", slug: `system-club-${key}`, name: `System Club ${key}` };
+    const club = {
+      id: "",
+      slug: `system-club-${key}`,
+      name: `${options.clubNamePrefix ?? "System Club"} ${key}`,
+    };
     club.id = await ensureVerifiedClub(client, club, organizer.id, admin.id, organizer.id);
     const otherClub = { id: "", slug: `other-club-${key}`, name: `Other Club ${key}` };
     otherClub.id = await ensureVerifiedClub(client, otherClub, otherOrganizer.id, admin.id, otherOrganizer.id);

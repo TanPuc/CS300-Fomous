@@ -75,8 +75,15 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1797800000002,
-      "tag": "0010_feed_schedule",
+      "when": 1798427690483,
+      "tag": "0010_email_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798455451934,
+      "tag": "0011_feed_schedule",
       "breakpoints": true
     }
   ]
