@@ -70,12 +70,14 @@ def validate(model_output: dict, post: dict) -> dict:
     start = _parse_date(row["start_at"], zone, time.min)
     end = _parse_date(row["end_at"], zone, time(23, 59, 59))
     deadline = _parse_date(row["registration_deadline"], zone, time(23, 59, 59))
-    if row["event_type"] == "application":
-        start = end = None
+    # Prompt rule changed 
+    # if row["event_type"] == "application":
+    #     start = end = None
     if start and end and end <= start:
         end = None
-    if start and deadline and deadline > start:
-        deadline = None
+    # Deadline is of course after start 
+    # if start and deadline and deadline > start:
+    #     deadline = None
     row.update(
         start_at=start.isoformat() if start else None,
         end_at=end.isoformat() if end else None,

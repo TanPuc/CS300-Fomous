@@ -151,13 +151,12 @@ export default function FeedPreviewEditorPane({
       <div className={styles.rightPaneHeader}>
         <div
           className={styles.segmented}
-          role="tablist"
+          role="group"
           aria-label="Event preview and edit modes"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === "detail"}
+            aria-pressed={mode === "detail"}
             className={`${styles.segmentBtn} ${
               mode === "detail" ? styles.segmentBtnActive : ""
             }`}
@@ -167,8 +166,7 @@ export default function FeedPreviewEditorPane({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === "compact"}
+            aria-pressed={mode === "compact"}
             className={`${styles.segmentBtn} ${
               mode === "compact" ? styles.segmentBtnActive : ""
             }`}
@@ -178,8 +176,7 @@ export default function FeedPreviewEditorPane({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === "edit"}
+            aria-pressed={mode === "edit"}
             className={`${styles.segmentBtn} ${
               mode === "edit" ? styles.segmentBtnActive : ""
             }`}

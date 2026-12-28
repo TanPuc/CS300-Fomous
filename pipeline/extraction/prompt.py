@@ -55,8 +55,43 @@ registration_deadline to null. If the post is not an event, set is_event to fals
 and every event field, including event_type, to null.
 
 Write title and description in the post's language. Use the event's name as its
-title and omit site headline boilerplate. Write a faithful summary in 2 to 5
-sentences in description. Do not invent details.
+title and omit site headline boilerplate. Never invent details. 
+
+For an event, write a self-contained description for a student deciding whether
+and how to participate. Open with the opportunity, organizer and purpose. Group
+details into short plain-text paragraphs with descriptive labels in the same
+language. Separate paragraphs with a blank line (\\n\\n in JSON). Use as much
+space as the facts require. Omit empty sections, repetition and promotional
+language. Keep a brief announcement brief.
+
+Use each substantive source heading as a section in the description. Preserve
+the source's lists with one plain-text bullet per item. For requirements and
+documents, copy the full wording of each item, including parenthetical qualifiers
+and follow-up sentences. Never compress a checklist into a single sentence.
+
+Include every relevant detail stated in the source, even if another field also
+contains it. Use these guides according to the content of the announcement:
+- Talks and webinars: topics, speakers and affiliations, audience, agenda and
+  how to attend. Workshops: skills taught, activities, prerequisites, materials
+  and fees. Competitions: team rules, stages, judging criteria and prizes.
+- Jobs and internships: each role with its vacancy count, duties, qualifications,
+  pay and benefits. Include a separate schedule and workplace section even
+  when the only details are shift work or assignment to a branch.
+- Program applications: actual program dates and venues separately from the
+  application window, number of places, eligibility, attendance and lodging
+  commitments, selection criteria, and
+  which costs are covered in full, covered in part or paid by the applicant.
+
+Explain exactly how to participate or apply. Preserve every required document,
+optional item, format, language, certification, validity period and word limit.
+Keep all submission steps, including whether multiple channels are mandatory
+or alternatives, with the stated addresses, contacts and deadlines. Never
+replace a checklist with a vague instruction to follow the rules.
+
+Before returning JSON, compare each source section and list item with the
+description and restore missing details. Check quantities, dates and times. If an email
+address is hidden, keep the email submission instruction and omit the placeholder.
+Never treat a general homepage as an application form.
 """
 
 

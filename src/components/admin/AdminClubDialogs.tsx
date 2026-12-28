@@ -1,5 +1,7 @@
 "use client";
 
+import Modal from "../shared/Modal";
+
 import { useEffect, useRef, useState } from "react";
 import type { UserRole } from "@/database/schema";
 import type { AdminClubDto } from "@/lib/clubs/types";
@@ -13,35 +15,6 @@ interface CandidateUser {
   email: string;
   role: UserRole;
   isActive: boolean;
-}
-
-function useModalEscapeAndFocus(
-  isOpen: boolean,
-  isBusy: boolean,
-  onClose: () => void,
-) {
-  const focusRef = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement | null>(
-    null,
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    window.requestAnimationFrame(() => focusRef.current?.focus());
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isBusy) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, isBusy, onClose]);
-
-  return focusRef;
 }
 
 export function ClubFormDialog({
@@ -82,7 +55,6 @@ export function ClubFormDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nameInputRef = useModalEscapeAndFocus(true, submitting, onClose);
 
   useEffect(() => {
     const trimmed = userSearch.trim();
@@ -262,354 +234,347 @@ export function ClubFormDialog({
   const assignedUserIds = new Set(organizers.map((o) => o.userId));
 
   return (
-    <div
-      className={styles.backdrop}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
-      }}
+    <Modal
+      onDismiss={onClose}
+      busy={submitting || uploadingLogo}
+      aria-labelledby="club-form-dialog-title"
+      className={styles.dialog}
+      style={{ maxWidth: 640 }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="club-form-dialog-title"
-        className={styles.dialog}
-        style={{ maxWidth: 640 }}
-      >
-        <div className={styles.dialogHeader}>
-          <h2 id="club-form-dialog-title" className={styles.dialogTitle}>
-            {isEdit ? `Edit ${club!.name}` : "Create Club"}
-          </h2>
+      <div className={styles.dialogHeader}>
+        <h2 id="club-form-dialog-title" className={styles.dialogTitle}>
+          {isEdit ? `Edit ${club!.name}` : "Create Club"}
+        </h2>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={submitting}
+          onClick={onClose}
+        >
+          Close
+        </button>
+      </div>
+
+      {errorMessage && (
+        <div role="alert" className={styles.errorBanner}>
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-3.5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={styles.field}>
+            <label htmlFor="club-name">
+              Club name <span className="text-[#b42318]">*</span>
+            </label>
+            <input
+              data-initial-focus
+              id="club-name"
+              type="text"
+              className={styles.input}
+              required
+              maxLength={120}
+              value={name}
+              disabled={submitting}
+              onChange={(e) => handleNameChange(e.currentTarget.value)}
+            />
+            {fieldErrors.name && (
+              <p className="m-0 text-xs font-semibold text-[#b42318]">
+                {fieldErrors.name}
+              </p>
+            )}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="club-slug">URL slug</label>
+            <input
+              id="club-slug"
+              type="text"
+              className={styles.input}
+              maxLength={80}
+              value={slug}
+              disabled={submitting}
+              placeholder="coding-club"
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlug(e.currentTarget.value);
+              }}
+            />
+            {fieldErrors.slug && (
+              <p className="m-0 text-xs font-semibold text-[#b42318]">
+                {fieldErrors.slug}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={styles.field}>
+            <label htmlFor="club-category">Category</label>
+            <select
+              id="club-category"
+              className={styles.select}
+              value={category}
+              disabled={submitting}
+              onChange={(e) => setCategory(e.currentTarget.value)}
+            >
+              <option value="">Select category</option>
+              {CLUB_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {!isEdit && (
+            <div className={styles.field}>
+              <label htmlFor="club-initial-status">Initial status</label>
+              <select
+                id="club-initial-status"
+                className={styles.select}
+                value={initialStatus}
+                disabled={submitting}
+                onChange={(e) =>
+                  setInitialStatus(
+                    e.currentTarget.value as "verified" | "pending",
+                  )
+                }
+              >
+                <option value="verified">Verified (immediately active)</option>
+                <option value="pending">Pending approval</option>
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.field}>
+          <label htmlFor="club-description">Description</label>
+          <textarea
+            id="club-description"
+            className={styles.textarea}
+            maxLength={2000}
+            value={description}
+            disabled={submitting}
+            placeholder="Overview of the club's mission and campus activities..."
+            onChange={(e) => setDescription(e.currentTarget.value)}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={styles.field}>
+            <label htmlFor="club-contact-email">Contact email</label>
+            <input
+              id="club-contact-email"
+              type="email"
+              className={styles.input}
+              value={contactEmail}
+              disabled={submitting}
+              placeholder="club@hcmus.edu.vn"
+              onChange={(e) => setContactEmail(e.currentTarget.value)}
+            />
+            {fieldErrors.contactEmail && (
+              <p className="m-0 text-xs font-semibold text-[#b42318]">
+                {fieldErrors.contactEmail}
+              </p>
+            )}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="club-website">Website URL</label>
+            <input
+              id="club-website"
+              type="url"
+              className={styles.input}
+              value={websiteUrl}
+              disabled={submitting}
+              placeholder="https://..."
+              onChange={(e) => setWebsiteUrl(e.currentTarget.value)}
+            />
+            {fieldErrors.websiteUrl && (
+              <p className="m-0 text-xs font-semibold text-[#b42318]">
+                {fieldErrors.websiteUrl}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={styles.field}>
+            <label htmlFor="club-feed-source">Facebook / Social URL</label>
+            <input
+              id="club-feed-source"
+              type="url"
+              className={styles.input}
+              value={feedSource}
+              disabled={submitting}
+              placeholder="https://www.facebook.com/..."
+              onChange={(e) => setFeedSource(e.currentTarget.value)}
+            />
+            {fieldErrors.feedSource && (
+              <p className="m-0 text-xs font-semibold text-[#b42318]">
+                {fieldErrors.feedSource}
+              </p>
+            )}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="club-logo-url">Club logo URL or upload</label>
+            <div className="flex gap-2">
+              <input
+                id="club-logo-url"
+                type="text"
+                className={styles.input}
+                value={logoUrl}
+                disabled={submitting}
+                placeholder="https://... or upload"
+                onChange={(e) => setLogoUrl(e.currentTarget.value)}
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.currentTarget.files?.[0];
+                  if (file) void handleLogoUpload(file);
+                  e.currentTarget.value = "";
+                }}
+              />
+              <button
+                type="button"
+                className={styles.button}
+                disabled={submitting || uploadingLogo}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadingLogo ? "Uploading..." : "Upload"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-2 rounded-lg border border-[#d8dce2] bg-[#f8fafc] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-xs uppercase tracking-wide text-[#404852]">
+              Club Organizers
+            </strong>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#404852] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={elevateStudents}
+                onChange={(e) => setElevateStudents(e.currentTarget.checked)}
+              />
+              Promote selected students to Organizer role
+            </label>
+          </div>
+
+          {organizers.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {organizers.map((org) => (
+                <span
+                  key={org.userId}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d8dce2] bg-white px-2.5 py-1 text-xs font-semibold text-[#1f2328]"
+                >
+                  <span>
+                    {org.fullName} ({org.email})
+                  </span>
+                  <button
+                    type="button"
+                    className="border-0 bg-transparent p-0 text-[#b42318] font-bold cursor-pointer"
+                    aria-label={`Remove ${org.fullName} as organizer`}
+                    disabled={submitting}
+                    onClick={() => void handleRemoveOrganizer(org.userId)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="m-0 text-xs text-[#505965]">
+              No organizers assigned yet. Search below to assign organizers.
+            </p>
+          )}
+
+          <div className={styles.field}>
+            <label htmlFor="club-org-search">
+              Assign organizer by name, email, or student ID
+            </label>
+            <input
+              id="club-org-search"
+              type="search"
+              className={styles.input}
+              placeholder="Search user to assign..."
+              value={userSearch}
+              onChange={(e) => {
+                const val = e.currentTarget.value;
+                setUserSearch(val);
+                if (!val.trim()) setUserResults([]);
+              }}
+            />
+          </div>
+
+          {searchingUsers && (
+            <p className="m-0 text-xs text-[#505965]">Searching users…</p>
+          )}
+          {userResults.length > 0 && (
+            <div className="grid gap-1 rounded-lg border border-[#d8dce2] bg-white p-1.5">
+              {userResults.map((candidate) => {
+                const alreadyAdded = assignedUserIds.has(candidate.id);
+                return (
+                  <div
+                    key={candidate.id}
+                    className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-[#f6f8fa]"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#1f2328]">
+                        {candidate.fullName}{" "}
+                        <span className="font-normal text-[#505965]">
+                          ({ROLE_LABELS[candidate.role]})
+                        </span>
+                      </div>
+                      <div className="text-[#505965] truncate">
+                        {candidate.email}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      disabled={alreadyAdded || submitting}
+                      onClick={() => void handleAssignOrganizer(candidate)}
+                    >
+                      {alreadyAdded ? "Assigned" : "Assign"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className={styles.dialogFooter}>
           <button
             type="button"
             className={styles.button}
             disabled={submitting}
             onClick={onClose}
           >
-            Close
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={`${styles.button} ${styles.primaryButton}`}
+            disabled={submitting || uploadingLogo}
+          >
+            {submitting
+              ? "Saving..."
+              : isEdit
+                ? "Save Changes"
+                : "Create Club"}
           </button>
         </div>
-
-        {errorMessage && (
-          <div role="alert" className={styles.errorBanner}>
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-3.5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className={styles.field}>
-              <label htmlFor="club-name">
-                Club name <span className="text-[#b42318]">*</span>
-              </label>
-              <input
-                ref={nameInputRef as React.RefObject<HTMLInputElement>}
-                id="club-name"
-                type="text"
-                className={styles.input}
-                required
-                maxLength={120}
-                value={name}
-                disabled={submitting}
-                onChange={(e) => handleNameChange(e.currentTarget.value)}
-              />
-              {fieldErrors.name && (
-                <p className="m-0 text-xs font-semibold text-[#b42318]">
-                  {fieldErrors.name}
-                </p>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="club-slug">URL slug</label>
-              <input
-                id="club-slug"
-                type="text"
-                className={styles.input}
-                maxLength={80}
-                value={slug}
-                disabled={submitting}
-                placeholder="coding-club"
-                onChange={(e) => {
-                  setSlugTouched(true);
-                  setSlug(e.currentTarget.value);
-                }}
-              />
-              {fieldErrors.slug && (
-                <p className="m-0 text-xs font-semibold text-[#b42318]">
-                  {fieldErrors.slug}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className={styles.field}>
-              <label htmlFor="club-category">Category</label>
-              <select
-                id="club-category"
-                className={styles.select}
-                value={category}
-                disabled={submitting}
-                onChange={(e) => setCategory(e.currentTarget.value)}
-              >
-                <option value="">Select category</option>
-                {CLUB_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {!isEdit && (
-              <div className={styles.field}>
-                <label htmlFor="club-initial-status">Initial status</label>
-                <select
-                  id="club-initial-status"
-                  className={styles.select}
-                  value={initialStatus}
-                  disabled={submitting}
-                  onChange={(e) =>
-                    setInitialStatus(
-                      e.currentTarget.value as "verified" | "pending",
-                    )
-                  }
-                >
-                  <option value="verified">Verified (immediately active)</option>
-                  <option value="pending">Pending approval</option>
-                </select>
-              </div>
-            )}
-          </div>
-
-          <div className={styles.field}>
-            <label htmlFor="club-description">Description</label>
-            <textarea
-              id="club-description"
-              className={styles.textarea}
-              maxLength={2000}
-              value={description}
-              disabled={submitting}
-              placeholder="Overview of the club's mission and campus activities..."
-              onChange={(e) => setDescription(e.currentTarget.value)}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className={styles.field}>
-              <label htmlFor="club-contact-email">Contact email</label>
-              <input
-                id="club-contact-email"
-                type="email"
-                className={styles.input}
-                value={contactEmail}
-                disabled={submitting}
-                placeholder="club@hcmus.edu.vn"
-                onChange={(e) => setContactEmail(e.currentTarget.value)}
-              />
-              {fieldErrors.contactEmail && (
-                <p className="m-0 text-xs font-semibold text-[#b42318]">
-                  {fieldErrors.contactEmail}
-                </p>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="club-website">Website URL</label>
-              <input
-                id="club-website"
-                type="url"
-                className={styles.input}
-                value={websiteUrl}
-                disabled={submitting}
-                placeholder="https://..."
-                onChange={(e) => setWebsiteUrl(e.currentTarget.value)}
-              />
-              {fieldErrors.websiteUrl && (
-                <p className="m-0 text-xs font-semibold text-[#b42318]">
-                  {fieldErrors.websiteUrl}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className={styles.field}>
-              <label htmlFor="club-feed-source">Facebook / Social URL</label>
-              <input
-                id="club-feed-source"
-                type="url"
-                className={styles.input}
-                value={feedSource}
-                disabled={submitting}
-                placeholder="https://www.facebook.com/..."
-                onChange={(e) => setFeedSource(e.currentTarget.value)}
-              />
-              {fieldErrors.feedSource && (
-                <p className="m-0 text-xs font-semibold text-[#b42318]">
-                  {fieldErrors.feedSource}
-                </p>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="club-logo-url">Club logo URL or upload</label>
-              <div className="flex gap-2">
-                <input
-                  id="club-logo-url"
-                  type="text"
-                  className={styles.input}
-                  value={logoUrl}
-                  disabled={submitting}
-                  placeholder="https://... or upload"
-                  onChange={(e) => setLogoUrl(e.currentTarget.value)}
-                />
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.currentTarget.files?.[0];
-                    if (file) void handleLogoUpload(file);
-                    e.currentTarget.value = "";
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.button}
-                  disabled={submitting || uploadingLogo}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {uploadingLogo ? "Uploading..." : "Upload"}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid gap-2 rounded-lg border border-[#d8dce2] bg-[#f8fafc] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="text-xs uppercase tracking-wide text-[#404852]">
-                Club Organizers
-              </strong>
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#404852] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={elevateStudents}
-                  onChange={(e) => setElevateStudents(e.currentTarget.checked)}
-                />
-                Promote selected students to Organizer role
-              </label>
-            </div>
-
-            {organizers.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {organizers.map((org) => (
-                  <span
-                    key={org.userId}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#d8dce2] bg-white px-2.5 py-1 text-xs font-semibold text-[#1f2328]"
-                  >
-                    <span>
-                      {org.fullName} ({org.email})
-                    </span>
-                    <button
-                      type="button"
-                      className="border-0 bg-transparent p-0 text-[#b42318] font-bold cursor-pointer"
-                      aria-label={`Remove ${org.fullName} as organizer`}
-                      disabled={submitting}
-                      onClick={() => void handleRemoveOrganizer(org.userId)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="m-0 text-xs text-[#505965]">
-                No organizers assigned yet. Search below to assign organizers.
-              </p>
-            )}
-
-            <div className={styles.field}>
-              <label htmlFor="club-org-search">
-                Assign organizer by name, email, or student ID
-              </label>
-              <input
-                id="club-org-search"
-                type="search"
-                className={styles.input}
-                placeholder="Search user to assign..."
-                value={userSearch}
-                onChange={(e) => {
-                  const val = e.currentTarget.value;
-                  setUserSearch(val);
-                  if (!val.trim()) setUserResults([]);
-                }}
-              />
-            </div>
-
-            {searchingUsers && (
-              <p className="m-0 text-xs text-[#505965]">Searching users…</p>
-            )}
-            {userResults.length > 0 && (
-              <div className="grid gap-1 rounded-lg border border-[#d8dce2] bg-white p-1.5">
-                {userResults.map((candidate) => {
-                  const alreadyAdded = assignedUserIds.has(candidate.id);
-                  return (
-                    <div
-                      key={candidate.id}
-                      className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-[#f6f8fa]"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-[#1f2328]">
-                          {candidate.fullName}{" "}
-                          <span className="font-normal text-[#505965]">
-                            ({ROLE_LABELS[candidate.role]})
-                          </span>
-                        </div>
-                        <div className="text-[#505965] truncate">
-                          {candidate.email}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className={styles.button}
-                        disabled={alreadyAdded || submitting}
-                        onClick={() => void handleAssignOrganizer(candidate)}
-                      >
-                        {alreadyAdded ? "Assigned" : "Assign"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className={styles.dialogFooter}>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={submitting}
-              onClick={onClose}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className={`${styles.button} ${styles.primaryButton}`}
-              disabled={submitting || uploadingLogo}
-            >
-              {submitting
-                ? "Saving..."
-                : isEdit
-                  ? "Save Changes"
-                  : "Create Club"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -630,7 +595,6 @@ export function ClubModerationDialog({
   const requireReason = action === "reject" || action === "suspend";
   const trimmedReason = reason.trim();
   const canConfirm = !submitting && (!requireReason || trimmedReason.length > 0);
-  const textareaRef = useModalEscapeAndFocus(true, submitting, onClose);
 
   const meta = {
     approve: {
@@ -699,74 +663,67 @@ export function ClubModerationDialog({
   };
 
   return (
-    <div
-      className={styles.backdrop}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
-      }}
+    <Modal
+      onDismiss={onClose}
+      busy={submitting}
+      aria-labelledby="club-moderation-title"
+      className={styles.dialog}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="club-moderation-title"
-        className={styles.dialog}
-      >
-        <h2 id="club-moderation-title" className={styles.dialogTitle}>
-          {meta.title}
-        </h2>
-        <p className="m-0 text-sm leading-relaxed text-[#404852]">
-          {meta.body}
-        </p>
+      <h2 id="club-moderation-title" className={styles.dialogTitle}>
+        {meta.title}
+      </h2>
+      <p className="m-0 text-sm leading-relaxed text-[#404852]">
+        {meta.body}
+      </p>
 
-        {errorMessage && (
-          <div role="alert" className={styles.errorBanner}>
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <div className={styles.field}>
-          <label htmlFor="club-moderation-reason">
-            {meta.reasonLabel}{" "}
-            {requireReason && <span className="text-[#b42318]">*</span>}
-          </label>
-          <textarea
-            ref={textareaRef as React.RefObject<HTMLTextAreaElement>}
-            id="club-moderation-reason"
-            className={styles.textarea}
-            maxLength={500}
-            value={reason}
-            disabled={submitting}
-            placeholder={
-              requireReason
-                ? "Explain the policy or verification issue..."
-                : "Optional note for club organizers..."
-            }
-            onChange={(e) => setReason(e.currentTarget.value)}
-          />
-          <p className={styles.hint}>{trimmedReason.length} / 500</p>
+      {errorMessage && (
+        <div role="alert" className={styles.errorBanner}>
+          <span>{errorMessage}</span>
         </div>
+      )}
 
-        <div className={styles.dialogFooter}>
-          <button
-            type="button"
-            className={styles.button}
-            disabled={submitting}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={`${styles.button} ${
-              meta.danger ? styles.dangerButton : styles.primaryButton
-            }`}
-            disabled={!canConfirm}
-            onClick={() => void handleConfirm()}
-          >
-            {submitting ? "Updating..." : meta.confirmLabel}
-          </button>
-        </div>
+      <div className={styles.field}>
+        <label htmlFor="club-moderation-reason">
+          {meta.reasonLabel}{" "}
+          {requireReason && <span className="text-[#b42318]">*</span>}
+        </label>
+        <textarea
+          data-initial-focus
+          id="club-moderation-reason"
+          className={styles.textarea}
+          maxLength={500}
+          value={reason}
+          disabled={submitting}
+          placeholder={
+            requireReason
+              ? "Explain the policy or verification issue..."
+              : "Optional note for club organizers..."
+          }
+          onChange={(e) => setReason(e.currentTarget.value)}
+        />
+        <p className={styles.hint}>{trimmedReason.length} / 500</p>
       </div>
-    </div>
+
+      <div className={styles.dialogFooter}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={submitting}
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={`${styles.button} ${
+            meta.danger ? styles.dangerButton : styles.primaryButton
+          }`}
+          disabled={!canConfirm}
+          onClick={() => void handleConfirm()}
+        >
+          {submitting ? "Updating..." : meta.confirmLabel}
+        </button>
+      </div>
+    </Modal>
   );
 }

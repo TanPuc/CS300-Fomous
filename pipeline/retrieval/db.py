@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import sqlite3
 from dataclasses import asdict
@@ -6,6 +7,7 @@ from pathlib import Path
 
 from .models import Post, PostRef
 
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -186,14 +188,14 @@ def parsed_posts(connection) -> list:
     if is_postgres(connection):
         with connection.cursor() as cur:
             cur.execute("""
-                SELECT url, source_site, title
+                SELECT url, source_site, title, content_hash
                 FROM feed_posts
                 WHERE status = 'ok'
                 ORDER BY COALESCE(published_at, fetched_at) DESC, url
             """)
             return cur.fetchall()
     return connection.execute("""
-        SELECT url, source_site, title
+        SELECT url, source_site, title, content_hash
         FROM posts
         WHERE status = 'ok'
         ORDER BY COALESCE(published_at, fetched_at) DESC, url

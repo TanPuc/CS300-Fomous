@@ -19,6 +19,30 @@ RAW_DIR = "data/raw"
 TIMEZONE = "Asia/Ho_Chi_Minh"
 
 SITES = {
+    "math": {
+        "base_url": "https://www.math.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    "fetel": {
+        "base_url": "https://fetel.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    "mst": {
+        "base_url": "https://mst.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    "phys": {
+        "base_url": "https://phys.hcmus.edu.vn",
+        "sitemap_url": "https://phys.hcmus.edu.vn/sitemap.xml",
+        "delay_seconds": None,
+        "enabled": True,
+    },
     "fbb": {
         "base_url": "https://fbb.hcmus.edu.vn",
         "sitemap_url": "https://fbb.hcmus.edu.vn/sitemap.xml",
@@ -31,9 +55,27 @@ SITES = {
         "delay_seconds": 10.0,
         "enabled": True,
     },
-    "chemistry": {
-        "base_url": "https://chemistry.hcmus.edu.vn",
+    "environment": {
+        "base_url": "https://environment.hcmus.edu.vn",
+        "sitemap_url": None,
         "delay_seconds": None,
-        "enabled": False,
+        "enabled": True,
     },
+    "fis": {
+        "base_url": "https://fis.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    "geology": {
+        "base_url": "https://geology.hcmus.edu.vn",
+        "sitemap_url": None,
+        "delay_seconds": None,
+        "enabled": True,
+    },
+    # "chemistry": {
+    #     "base_url": "https://chemistry.hcmus.edu.vn",
+    #     "delay_seconds": None,
+    #     "enabled": False,
+    # },
 }

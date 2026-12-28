@@ -54,7 +54,7 @@ export default async function ManageEventPage({
   return (
     <div className={styles.page}>
       <TopNavbar role={role} />
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <OrganizerEventManageView
           initialEvent={event}
           clubs={clubs}

@@ -10,6 +10,26 @@ function useSessionCookie(key: "admin" | "secondAdmin" | "student") {
   });
 }
 
+function expectLogoutRedirect(noticePath: "/account-suspended" | "/session-expired") {
+  // Check the top-level navigation. Prefetch requests can also hit the logout stub.
+  cy.location().should(({ origin, pathname, search }) => {
+    expect(pathname).to.equal("/auth/logout");
+    expect(new URLSearchParams(search).get("returnTo")).to.equal(
+      new URL(noticePath, origin).href,
+    );
+  });
+}
+
+function clearSessionOnLogoutPage() {
+  // The logout stub leaves the cookie in place. Clear it before a notice can
+  // prefetch links and refresh the old session cookie.
+  cy.location("pathname").should("eq", "/auth/logout");
+  cy.clearCookie("__session");
+  cy.request({ url: "/auth/profile", failOnStatusCode: false })
+    .its("status")
+    .should("eq", 401);
+}
+
 describe("Admin Dashboard and user authorization", () => {
   before(() => {
     cy.env<{ adminSessions: Record<string, string> }>(["adminSessions"], {
@@ -37,21 +57,25 @@ describe("Admin Dashboard and user authorization", () => {
     cy.get("#admin-user-search").type("22120088");
     cy.contains("Club Lead").should("be.visible");
     cy.get("#admin-user-role").select("club_organizer");
+    cy.get("#admin-user-status").select("active");
     cy.contains("Club Lead").should("be.visible");
+    cy.get("table:visible tbody tr").should("have.length", 1);
 
     // Keyboard focus: open dialog, verify Escape closes and restores focus
     cy.get('button[aria-label="Edit User Club Lead"]:visible').focus().click();
-    cy.get('[role="dialog"]').should("be.visible");
+    cy.get('dialog[open]').should("be.visible");
     cy.focused().should("have.id", "edit-user-role");
-    cy.focused().type("{esc}");
-    cy.get('[role="dialog"]').should("not.exist");
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.get('dialog[open]').should("not.exist");
     cy.focused().should("have.attr", "aria-label", "Edit User Club Lead");
 
     // Self-modification controls disabled for own admin account
-    cy.get("#admin-user-search").clear();
+    cy.get("#admin-user-search").clear().should("have.value", "");
     cy.get("#admin-user-role").select("all");
+    cy.get("#admin-user-status").select("all");
+    cy.location("search").should("not.include", "search=");
     cy.get('button[aria-label="Edit User Primary Admin"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").should("be.disabled");
       cy.get('input[name="accountStatus"][value="suspended"]').should(
         "be.disabled",
@@ -77,7 +101,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.contains("Target Student").should("be.visible");
     cy.get('button[aria-label="Edit User Target Student"]:visible').click();
 
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").select("club_organizer");
       cy.get("#edit-user-reason").type("Appointed club coordinator");
       cy.contains("button", "Save changes").click();
@@ -110,7 +134,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.get("#admin-user-search").type("Secondary Admin");
     cy.contains("Secondary Admin").should("be.visible");
     cy.get('button[aria-label="Edit User Secondary Admin"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").select("student");
       cy.contains("button", "Save changes").click();
     });
@@ -118,7 +142,7 @@ describe("Admin Dashboard and user authorization", () => {
       "be.visible",
     );
 
-    cy.get('[role="dialog"]').should("not.exist");
+    cy.get('dialog[open]').should("not.exist");
     cy.contains("tr", "Secondary Admin").within(() => {
       cy.contains("td", "Student").should("be.visible");
     });
@@ -153,7 +177,7 @@ describe("Admin Dashboard and user authorization", () => {
 
     // Restore the second administrator for the remaining fixture-driven tests.
     cy.get('button[aria-label="Edit User Secondary Admin"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").select("platform_admin");
       cy.contains("button", "Save changes").click();
     });
@@ -176,7 +200,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.contains("Target Student").should("be.visible");
     cy.get('button[aria-label="Edit User Target Student"]:visible').click();
 
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get('input[name="accountStatus"][value="suspended"]').check();
       cy.contains(
         "Suspending this account will block access immediately",
@@ -208,32 +232,26 @@ describe("Admin Dashboard and user authorization", () => {
     cy.request({ url: "/api/profile/avatar", failOnStatusCode: false })
       .its("status")
       .should("eq", 403);
-    cy.intercept("GET", "/auth/logout*", {
+    cy.intercept({ method: "GET", pathname: "/auth/logout" }, {
       statusCode: 200,
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8",
+      },
       body: "logout intercepted",
-    }).as("suspendedProfileLogout");
+    });
     cy.visit("/profile");
-    cy.wait("@suspendedProfileLogout")
-      .its("request.url")
-      .then((url) => {
-        expect(decodeURIComponent(url)).to.include("/account-suspended");
-      });
-    cy.intercept("GET", "/auth/logout*", {
-      statusCode: 200,
-      body: "logout intercepted",
-    }).as("suspendedEventsLogout");
+    expectLogoutRedirect("/account-suspended");
     cy.visit("/events");
-    cy.wait("@suspendedEventsLogout")
-      .its("request.url")
-      .then((url) => {
-        expect(decodeURIComponent(url)).to.include("/account-suspended");
-      });
+    expectLogoutRedirect("/account-suspended");
+    clearSessionOnLogoutPage();
     cy.visit("/account-suspended");
     cy.get('[role="alert"]').should("contain.text", "suspended");
 
     // Public event pages remain available once signed out
-    cy.clearCookie("__session");
     cy.visit("/events");
+    cy.location("pathname").should("eq", "/events");
+    cy.contains("h1", "Discover events").should("be.visible");
     cy.contains("a", "Sign in").should("be.visible");
 
     // 4. Reactivate Target Student as admin
@@ -241,7 +259,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.visit("/admin?search=22120099");
     cy.contains("Target Student").should("be.visible");
     cy.get('button[aria-label="Edit User Target Student"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get('input[name="accountStatus"][value="active"]').check();
       cy.get("#edit-user-reason").type("Cleared after review");
       cy.contains("button", "Save changes").click();
@@ -265,34 +283,38 @@ describe("Admin Dashboard and user authorization", () => {
         expect(res.body.error.code).to.equal("SESSION_REVOKED");
       },
     );
-    cy.intercept("GET", "/auth/logout*", {
-      statusCode: 200,
-      body: "logout intercepted",
-    }).as("revokedProfileLogout");
     cy.visit("/profile");
-    cy.wait("@revokedProfileLogout")
-      .its("request.url")
-      .then((url) => {
-        expect(decodeURIComponent(url)).to.include("/session-expired");
-      });
+    expectLogoutRedirect("/session-expired");
+    clearSessionOnLogoutPage();
     cy.visit("/session-expired");
     cy.get('[role="alert"]').should("contain.text", "no longer valid");
 
     // 6. Fresh post-reactivation session succeeds and updates lastLoginAt
-    cy.task<string>("mintAdminTestSession", {
-      sub: "auth0|target-student",
-      email: "target-student@example.test",
-      name: "Target Student",
-      offsetSeconds: 10,
-    }).then((freshCookie) => {
-      cy.setCookie("__session", freshCookie, { log: false });
-      cy.request("/auth/profile").its("status").should("eq", 200);
+    cy.task<{ cookie: string; loginAt: string }>(
+      "mintAdminTestSession",
+      {
+        sub: "auth0|target-student",
+        email: "target-student@example.test",
+        name: "Target Student",
+        offsetSeconds: 10,
+      },
+      { log: false },
+    ).then(({ cookie, loginAt }) => {
+      cy.setCookie("__session", cookie, { log: false });
+      cy.request({ url: "/auth/profile", failOnStatusCode: false }).should(({ status, body }) => {
+        expect(status, "fresh student session status").to.equal(200);
+        expect(body.sub).to.equal("auth0|target-student");
+      });
       cy.visit("/profile");
       cy.get("#fullName").should("have.value", "Target Student");
-    });
 
-    useSessionCookie("admin");
-    cy.visit("/admin?search=22120099");
-    cy.contains("tr", "Target Student").should("not.contain.text", "Never");
+      cy.visit("/auth/logout");
+      clearSessionOnLogoutPage();
+      useSessionCookie("admin");
+      cy.request("/api/admin/users?search=22120099").its("body.items").should((items) => {
+        expect(items).to.have.length(1);
+        expect(items[0].lastLoginAt).to.equal(loginAt);
+      });
+    });
   });
 });

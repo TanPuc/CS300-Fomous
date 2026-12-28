@@ -285,6 +285,12 @@ describe("Profile and account settings", () => {
     chooseImage("YW4gaW52YWxpZCBpbWFnZQ==");
     cy.contains("button", "Save changes").click();
     cy.contains("This image could not be opened").should("be.visible");
+    cy.get('input[aria-label="Profile avatar"]').selectFile({
+      contents: Cypress.Buffer.alloc(750 * 1024 + 1),
+      mimeType: "image/png",
+      fileName: "too-large.png",
+    }, { force: true });
+    cy.contains("Choose a JPEG, PNG, or WebP image up to 750 KiB.").should("be.visible");
     cy.contains('nav[aria-label="Main navigation"] a', "Feed").click();
     cy.get('[aria-label="Event view"]').contains("button", "Calendar").click();
     cy.location("pathname").should("eq", "/events");

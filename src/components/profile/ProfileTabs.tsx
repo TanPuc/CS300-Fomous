@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { handleTabListKeyDown } from "../shared/tabListKeyboard";
 import styles from "./Profile.module.css";
 
 type ProfileTab = "settings" | "my-events";
@@ -40,13 +41,14 @@ export default function ProfileTabs({
 
   return (
     <div className={styles.tabsShell}>
-      <div className={styles.tabs} role="tablist" aria-label="Profile sections">
+      <div className={styles.tabs} role="tablist" aria-label="Profile sections" onKeyDown={handleTabListKeyDown}>
         <button
           id="profile-tab-settings"
           type="button"
           role="tab"
           aria-selected={activeTab === "settings"}
-          aria-controls="profile-panel-settings"
+          aria-controls={activeTab === "settings" ? "profile-panel-settings" : undefined}
+          tabIndex={activeTab === "settings" ? 0 : -1}
           className={
             activeTab === "settings" ? styles.tabActive : styles.tabButton
           }
@@ -59,7 +61,8 @@ export default function ProfileTabs({
           type="button"
           role="tab"
           aria-selected={activeTab === "my-events"}
-          aria-controls="profile-panel-my-events"
+          aria-controls={activeTab === "my-events" ? "profile-panel-my-events" : undefined}
+          tabIndex={activeTab === "my-events" ? 0 : -1}
           className={
             activeTab === "my-events" ? styles.tabActive : styles.tabButton
           }

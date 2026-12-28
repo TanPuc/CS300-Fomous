@@ -1,0 +1,16 @@
+{
+  "id": 112,
+  "link": "https://fis.hcmus.edu.vn/internship",
+  "date": "2026-10-10T10:00:00",
+  "modified": "2026-12-12T12:30:00",
+  "title": {
+    "rendered": "Thực tập"
+  },
+  "content": {
+    "rendered": "<p>Thực tập</p><img src=\"/poster.jpg\"><a href=\"/apply\">Đăng ký</a>"
+  },
+  "categories": [
+    229,
+    216
+  ]
+}

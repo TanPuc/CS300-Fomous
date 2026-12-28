@@ -8,7 +8,7 @@
   min-height: 100svh;
   background: #fff;
   color: var(--event-ink);
-  font-family: "Be Vietnam Pro", var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--fomous-font);
   font-size: 14px;
 }
 
@@ -105,7 +105,7 @@
 
 .viewActive:focus-visible,
 .viewLink:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: -3px;
 }
 
@@ -141,17 +141,25 @@
 }
 
 .sortControl select:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
+}
+
+.resultsToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 48px;
+  margin: 14px 0 12px;
+  border-bottom: 1px solid #e6e8ec;
 }
 
 .statusTabs {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 48px;
-  margin: 14px 0 12px;
-  border-bottom: 1px solid #e6e8ec;
+  flex-wrap: wrap;
+  align-self: stretch;
+  gap: 4px 16px;
 }
 
 .statusTab,
@@ -160,6 +168,7 @@
   align-items: center;
   gap: 6px;
   align-self: stretch;
+  min-height: 44px;
   padding: 2px 4px 0;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -176,13 +185,13 @@
 }
 
 .statusTabActive {
-  border-color: #3b4cca;
+  border-color: var(--fomous-blue);
   color: #1f2328;
 }
 
 .statusTab:focus-visible,
 .statusTabActive:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: -3px;
 }
 
@@ -259,7 +268,6 @@
   line-height: 1.45;
 }
 
-.emptyState button,
 .errorState button {
   min-height: 40px;
   padding: 8px 16px;
@@ -273,9 +281,8 @@
   cursor: pointer;
 }
 
-.emptyState button:focus-visible,
 .errorState button:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 3px;
 }
 
@@ -387,7 +394,7 @@
 }
 
 .pagination button:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
@@ -455,8 +462,11 @@
   }
 
   .statusTabs {
-    gap: 10px;
-    overflow-x: auto;
+    gap: 8px;
+  }
+
+  .sortWrap {
+    margin: 6px 0;
   }
 
   .statusTab,

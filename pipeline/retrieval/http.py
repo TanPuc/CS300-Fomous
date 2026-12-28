@@ -15,6 +15,7 @@ class Fetcher:
         settings = config.SITES[site]
         self.robots_url = urljoin(settings["base_url"], "/robots.txt")
         self.sitemap_url = settings["sitemap_url"]
+        self._session = requests.Session() if site == "mst" else None
         self.requested_urls: list[str] = []
         self.sitemap_urls: set[str] = set()
         self._delay = max(config.REQUEST_DELAY_SECONDS, settings["delay_seconds"] or 0)
@@ -22,8 +23,16 @@ class Fetcher:
         self._rules: list[tuple[int, bool, re.Pattern]] = []
         self._robots_loaded = not config.RESPECT_ROBOTS_TXT
 
-    def _request(self, url: str, *, stream: bool = False) -> requests.Response:
-        stream_option = {"stream": True} if stream else {}
+    def _request(
+        self, url: str, *, stream: bool = False, form: dict | None = None
+    ) -> requests.Response:
+        options = {"stream": True} if stream else {}
+        request = self._session.get if self._session else requests.get
+        if form is not None:
+            if self._session is None:
+                raise ValueError("Form pagination is only available for MST")
+            request = self._session.post
+            options["data"] = form
         for attempt in range(config.MAX_RETRIES + 1):
             if self._last_request is not None:
                 wait = self._delay - (time.monotonic() - self._last_request)
@@ -32,12 +41,12 @@ class Fetcher:
             self._last_request = time.monotonic()
             self.requested_urls.append(url)
             try:
-                response = requests.get(
+                response = request(
                     url,
                     headers={"User-Agent": config.USER_AGENT},
                     timeout=config.REQUEST_TIMEOUT_SECONDS,
                     allow_redirects=False,
-                    **stream_option,
+                    **options,
                 )
             except (requests.ConnectionError, requests.Timeout):
                 if attempt == config.MAX_RETRIES:
@@ -115,13 +124,17 @@ class Fetcher:
         matches = [(length, allow) for length, allow, rule in self._rules if rule.match(path)]
         return max(matches, default=(0, True))[1]
 
-    def get(self, url: str) -> RawPage:
+    def get_response(self, url: str, *, form: dict | None = None) -> requests.Response:
         if url != self.sitemap_url and url not in self.sitemap_urls:
             raise ValueError(f"URL is outside the sitemap: {url}")
         if not self.can_fetch(url):
             raise ValueError(f"robots.txt disallows {url}")
-        response = self._request(url)
+        response = self._request(url) if form is None else self._request(url, form=form)
         self._check_response(response)
+        return response
+
+    def get(self, url: str, *, form: dict | None = None) -> RawPage:
+        response = self.get_response(url, form=form)
         if "charset" not in response.headers.get("Content-Type", "").lower():
             response.encoding = "utf-8"
         return RawPage(url, response.text, datetime.now(timezone.utc).isoformat())

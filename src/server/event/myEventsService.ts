@@ -7,44 +7,29 @@ import {
   events,
 } from "@/database/schema";
 import { db } from "@/server/db";
-import type { DrlSummary, MyEventItem } from "@/types/my-events";
-
-function formatDateLabel(date: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(date);
-}
-
-function formatTimeRange(start: Date, end: Date) {
-  const fmt = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Ho_Chi_Minh",
-  });
-  return `${fmt.format(start)}-${fmt.format(end)}`;
-}
+import { listTagsByEventIds } from "@/database/repositories/tags";
+import { formatEventDateFull, formatEventTimeRange } from "@/lib/events/format";
+import type { MyEventItem } from "@/types/my-events";
 
 function statusBadge(start: Date | null, end: Date | null, now: number) {
   if (end && end.getTime() < now) return "Past";
   if (!start || now < start.getTime()) return "Upcoming";
-  return "Happening";
+  return "Happening now";
 }
 
 export async function getMyEventsData(userId: string): Promise<{
   registered: MyEventItem[];
   past: MyEventItem[];
-  saved: MyEventItem[];
-  drlSummary: DrlSummary;
 }> {
   const rows = await db
     .select({
       eventId: events.id,
       slug: events.slug,
       title: events.title,
+      bannerUrl: events.bannerUrl,
+      publicationStatus: events.publicationStatus,
+      deletedAt: events.deletedAt,
+      drlCategory: events.drlCategory,
       startAt: events.startAt,
       endAt: events.endAt,
       locationName: events.locationName,
@@ -79,30 +64,39 @@ export async function getMyEventsData(userId: string): Promise<{
     .orderBy(desc(events.startAt));
 
   const now = Date.now();
+  const tagsByEvent = await listTagsByEventIds(rows.map((row) => row.eventId));
   const seen = new Set<string>();
   const mapped: { isPast: boolean; item: MyEventItem }[] = [];
 
   for (const r of rows) {
     if (seen.has(r.eventId)) continue;
     seen.add(r.eventId);
-    const status = statusBadge(r.startAt, r.endAt, now);
+    const phase = statusBadge(r.startAt, r.endAt, now);
+    const available = !r.deletedAt && r.publicationStatus === "published";
+    const status = r.deletedAt || r.publicationStatus === "draft"
+      ? "Unavailable"
+      : r.publicationStatus === "cancelled"
+        ? "Cancelled"
+        : phase;
+    const tags = tagsByEvent.get(r.eventId) ?? [];
     mapped.push({
-      isPast: status === "Past",
+      isPast: phase === "Past",
       item: {
         id: r.eventId,
         slug: r.slug,
         title: r.title,
-        dateDisplay: r.startAt ? formatDateLabel(r.startAt) : "Date TBA",
-        timeDisplay:
-          r.startAt && r.endAt
-            ? formatTimeRange(r.startAt, r.endAt)
-            : "Time TBA",
+        dateDisplay: formatEventDateFull(r.startAt?.toISOString() ?? null),
+        timeDisplay: formatEventTimeRange(
+          r.startAt?.toISOString() ?? null,
+          r.endAt?.toISOString() ?? null,
+        ),
         location: r.locationName ?? r.locationAddress ?? r.meetingUrl ?? "TBA",
         statusBadge: status,
-        categoryTag: "Event",
-        isDrl: false,
+        categoryTag: tags.find((tag) => tag.slug !== "drl")?.name ?? "Event",
+        isDrl: Boolean(r.drlCategory) || tags.some((tag) => tag.slug === "drl"),
         organizerName: r.clubName ?? "Organizer",
-        bannerUrl: null,
+        bannerUrl: r.bannerUrl,
+        canSync: available && phase !== "Past" && Boolean(r.startAt && r.endAt),
         syncState:
           r.linkSyncStatus === "synced"
             ? "SYNCED"
@@ -116,14 +110,5 @@ export async function getMyEventsData(userId: string): Promise<{
   const registered = mapped.filter((m) => !m.isPast).map((m) => m.item);
   const past = mapped.filter((m) => m.isPast).map((m) => m.item);
 
-  return {
-    registered,
-    past,
-    saved: [],
-    drlSummary: {
-      eventsAttended: past.length,
-      pointsEarned: 0,
-      registeredDrlEvents: registered.length,
-    },
-  };
+  return { registered, past };
 }

@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -32,18 +32,31 @@ def _post_link(url: str, key: str) -> None:
         st.text(url)
 
 
-def _show_posts(connection: sqlite3.Connection, posts: list[sqlite3.Row]) -> None:
+def _show_posts(
+    connection: sqlite3.Connection, posts: list[sqlite3.Row], results: list[sqlite3.Row]
+) -> None:
     if not posts:
         st.info("No parsed posts are available yet.")
         return
 
+    hashes = {post["url"]: post["content_hash"] for post in posts}
+    by_url = defaultdict(list)
+    for row in results:
+        by_url[row["post_url"]].append(row)
+
     titles = {post["url"]: post["title"] or "Untitled" for post in posts}
     counts = Counter(titles.values())
-    url = st.selectbox(
-        "Post",
-        options=list(titles),
-        format_func=lambda url: f"{titles[url]} · {url}" if counts[titles[url]] > 1 else titles[url],
-    )
+
+    def post_label(url: str) -> str:
+        title = titles[url]
+        if counts[title] > 1:
+            title = f"{title} · {url}"
+        for row in by_url[url]:
+            if row["content_hash"] == hashes[url]:
+                return f"{'Event' if row['is_event'] else 'Non-event'} · {title}"
+        return f"Pending · {title}"
+
+    url = st.selectbox("Post", options=list(titles), format_func=post_label)
     if url is None:
         return
     post = db.parsed_post(connection, url)
@@ -67,6 +80,22 @@ def _show_posts(connection: sqlite3.Connection, posts: list[sqlite3.Row]) -> Non
             st.text(post["sitemap_lastmod"] or "Unknown")
         _post_link(post["url"], "parsed_post_link")
 
+    parsed, structured = st.columns(2, gap="large")
+    with parsed:
+        st.subheader("Parsed post")
+        _show_parsed(post)
+    with structured:
+        st.subheader("Structured post")
+        _show_structured(by_url[url], hashes[url])
+
+    if results:
+        with st.expander(f"All structured results ({len(results)})"):
+            _show_results_table(results)
+
+
+def _show_parsed(post: sqlite3.Row) -> None:
+    st.caption("Title")
+    st.text(post["title"] or "Untitled")
     if post["source_note"]:
         st.caption("Source note")
         st.text(post["source_note"])
@@ -75,19 +104,16 @@ def _show_posts(connection: sqlite3.Connection, posts: list[sqlite3.Row]) -> Non
         st.caption("Tags")
         st.text(", ".join(tags))
 
-    st.subheader("Post body")
+    st.caption("Post body")
     st.text(post["body_text"] or "No body text was stored.")
 
     images = _list_items(post["image_urls"])
     links = _list_items(post["outbound_links"])
     with st.expander(f"Images ({len(images)}) and outbound links ({len(links)})"):
-        image_column, link_column = st.columns(2)
-        with image_column:
-            st.caption("Image URLs")
-            st.text("\n".join(images) if images else "No image URLs were stored.")
-        with link_column:
-            st.caption("Outbound links")
-            st.text("\n".join(links) if links else "No outbound links were stored.")
+        st.caption("Image URLs")
+        st.text("\n".join(images) if images else "No image URLs were stored.")
+        st.caption("Outbound links")
+        st.text("\n".join(links) if links else "No outbound links were stored.")
 
 
 def _show_diagnostics(
@@ -124,12 +150,7 @@ def _show_diagnostics(
         st.info("No fetch errors have been recorded.")
 
 
-def _show_structured(results: list[sqlite3.Row]) -> None:
-    if not results:
-        st.info("No structured results yet. They will appear here after extraction runs.")
-        return
-
-    by_id = {row["id"]: row for row in results}
+def _show_results_table(results: list[sqlite3.Row]) -> None:
     st.dataframe(
         [
             {
@@ -144,12 +165,35 @@ def _show_structured(results: list[sqlite3.Row]) -> None:
         ],
         hide_index=True,
     )
-    selected = st.selectbox("Result to inspect", options=list(by_id), format_func=lambda i: f"#{i}")
-    if selected is None:
+
+
+def _show_structured(results: list[sqlite3.Row], content_hash: str) -> None:
+    if not results:
+        st.info("This post has no extraction results yet.")
         return
-    row = by_id[selected]
+
+    # Results arrive newest first. Prefer the latest extraction of the displayed body.
+    row = next((item for item in results if item["content_hash"] == content_hash), results[0])
+    if len(results) > 1:
+        by_id = {item["id"]: item for item in results}
+        selected = st.selectbox(
+            "Extraction",
+            options=list(by_id),
+            index=list(by_id).index(row["id"]),
+            format_func=lambda i: f"#{i} · {by_id[i]['prompt_version']} · {by_id[i]['created_at']}",
+        )
+        row = by_id[selected]
+    else:
+        st.caption(f"Prompt {row['prompt_version']} · Extracted {row['created_at']}")
+    if row["content_hash"] != content_hash:
+        st.warning("This extraction used an earlier version of the post.")
+    if not row["is_event"]:
+        st.info("Classified as a non-event.")
+        return
+
     with st.container(border=True):
-        _post_link(row["post_url"], "structured_post_link")
+        st.caption("Classification")
+        st.text("Event")
         fields = (
             ("Title", "title"),
             ("Description", "description"),
@@ -190,15 +234,20 @@ def main() -> None:
             errors = db.fetch_errors(connection)
             results = db.structured_posts(connection)
 
-            posts_tab, diagnostics_tab, structured_tab = st.tabs(
-                ["Parsed posts", "Diagnostics", "Structured results"]
-            )
+            sites = sorted({row["source_site"] for rows in (posts, skipped, errors) for row in rows})
+            site = st.selectbox("Source site", ["All sites", *sites])
+            if site != "All sites":
+                posts = [row for row in posts if row["source_site"] == site]
+                skipped = [row for row in skipped if row["source_site"] == site]
+                errors = [row for row in errors if row["source_site"] == site]
+                urls = {row["url"] for row in posts}
+                results = [row for row in results if row["post_url"] in urls]
+
+            posts_tab, diagnostics_tab = st.tabs(["Posts", "Diagnostics"])
             with posts_tab:
-                _show_posts(connection, posts)
+                _show_posts(connection, posts, results)
             with diagnostics_tab:
                 _show_diagnostics(len(posts), skipped, errors)
-            with structured_tab:
-                _show_structured(results)
     except sqlite3.Error as error:
         st.error("The staging database could not be read.")
         st.text(str(error))

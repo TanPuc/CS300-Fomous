@@ -1,8 +1,8 @@
 import {
+  tab,
   visitGrid,
   cards,
   expectResultCount,
-  filterSelect,
   sortSelect,
 } from "../../support/event-grid";
 
@@ -41,7 +41,7 @@ describe("Event Grid sorting and pagination", () => {
       .find("h2")
       .should("have.text", "Volunteer Day Campus Briefing");
 
-    filterSelect("Filter by status").select("all");
+    tab("All").click();
     expectResultCount(10);
 
     cy.get('nav[aria-label="Event pages"]').within(() => {

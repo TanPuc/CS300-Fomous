@@ -1,0 +1,15 @@
+{
+  "id": 243,
+  "link": "https://environment.hcmus.edu.vn/seminar",
+  "date": "2026-10-10T10:00:00",
+  "modified": "2026-12-12T12:30:00",
+  "title": {
+    "rendered": "Hội thảo"
+  },
+  "content": {
+    "rendered": "<p>Hội thảo</p><img src=\"/poster.jpg\"><a href=\"/apply\">Đăng ký</a>"
+  },
+  "categories": [
+    188
+  ]
+}
