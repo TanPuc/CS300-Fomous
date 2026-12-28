@@ -1,0 +1,151 @@
+import { action, eventPath, signIn, systemFixture, type SystemFixture } from "../../support/system";
+
+describe("Subscriptions and student notifications", () => {
+  let fixture: SystemFixture;
+  const clubRow = () => cy.get(`a[aria-label="${fixture.club.name} profile"]`).closest("li");
+  const tagFollow = (verb: "Follow" | "Unfollow") =>
+    cy.get(`[role="switch"][aria-label="${verb} ${fixture.tag.name} tag"]`);
+
+  beforeEach(() => {
+    systemFixture().then((data) => { fixture = data; });
+  });
+
+  it("UC10-UI01/02 / SX04-03 persists follow, email alerts and confirmed unfollow", () => {
+    signIn(fixture.student);
+    cy.visit("/subscriptions");
+    clubRow().contains("button", /^Follow$/).click();
+    cy.contains(`Following ${fixture.club.name}.`).should("be.visible");
+    const alerts = () => clubRow().find('[role="switch"]');
+    alerts().should("have.attr", "aria-checked", "true").click();
+    alerts().should("have.attr", "aria-checked", "false");
+    cy.reload();
+    alerts().should("have.attr", "aria-checked", "false").click();
+    alerts().should("have.attr", "aria-checked", "true");
+    cy.reload();
+    alerts().should("have.attr", "aria-checked", "true");
+    clubRow().contains("button", /^Following$/).click();
+    cy.contains("h2", `Unfollow ${fixture.club.name}?`).should("be.visible");
+    action("Keep following").click();
+    clubRow().contains("button", /^Following$/).click();
+    action(/^Unfollow$/).click();
+    clubRow().contains("button", /^Follow$/).should("be.visible");
+    cy.reload();
+    clubRow().contains("button", /^Follow$/).should("be.visible");
+  });
+
+  it("UC10-UI03 narrows the club directory by its search input", () => {
+    signIn(fixture.student);
+    cy.visit("/subscriptions");
+    cy.contains("a", fixture.otherClub.name).should("be.visible");
+    cy.get('[aria-label="Search clubs by name or description"]').type(fixture.club.name);
+    clubRow().should("be.visible");
+    cy.contains("a", fixture.otherClub.name).should("not.exist");
+  });
+
+  it("UC10-UI05 preserves the requested club at the Auth0 handoff", () => {
+    cy.intercept({ method: "GET", pathname: "/auth/login" }, {
+      headers: { "content-type": "text/html" },
+      body: "<h1>Auth0 test handoff</h1>",
+    }).as("login");
+    cy.visit("/subscriptions");
+    clubRow().contains("button", /^Follow$/).click();
+    cy.wait("@login").then(({ request }) => {
+      const target = new URL(request.url).searchParams.get("returnTo");
+      const returnUrl = new URL(target!, request.url);
+      expect(returnUrl.pathname).to.equal("/subscriptions");
+      expect(returnUrl.searchParams.get("pendingClub")).to.equal(fixture.club.id);
+    });
+  });
+
+  it("UC11-UI01/02/05 / SX04-04 persists tag follow state and independent email settings", () => {
+    signIn(fixture.student);
+    cy.visit("/subscriptions?tab=tags");
+    tagFollow("Follow").click();
+    cy.contains(`Following ${fixture.tag.name} tag.`).should("be.visible");
+    const alerts = () => cy.get(`[aria-label="Email alerts for ${fixture.tag.name} tag"]`);
+    alerts().should("have.attr", "aria-checked", "true").click();
+    alerts().should("have.attr", "aria-checked", "false");
+    cy.reload();
+    tagFollow("Unfollow").should("have.attr", "aria-checked", "true");
+    alerts().should("have.attr", "aria-checked", "false").click();
+    alerts().should("have.attr", "aria-checked", "true");
+    cy.reload();
+    alerts().should("have.attr", "aria-checked", "true");
+    tagFollow("Unfollow").click();
+    cy.contains(`Unfollowed ${fixture.tag.name} tag.`).should("be.visible");
+    cy.reload();
+    tagFollow("Follow").should("have.attr", "aria-checked", "false");
+  });
+
+  it("UC11-UI03 follows a tag directly from a student event detail", () => {
+    signIn(fixture.student);
+    cy.visit(eventPath(fixture.upcoming));
+    cy.get(`button[aria-label="Follow ${fixture.tag.name} tag"]:visible`).first().click();
+    cy.get(`button[aria-label="Unfollow ${fixture.tag.name} tag"]:visible`).first().should("be.visible");
+    cy.location("pathname").should("equal", eventPath(fixture.upcoming));
+    cy.visit("/subscriptions?tab=tags");
+    tagFollow("Unfollow").should("have.attr", "aria-checked", "true");
+  });
+
+  it("UC11-UI04 preserves the requested tag at the Auth0 handoff", () => {
+    cy.intercept({ method: "GET", pathname: "/auth/login" }, {
+      headers: { "content-type": "text/html" },
+      body: "<h1>Auth0 test handoff</h1>",
+    }).as("login");
+    cy.visit("/subscriptions?tab=tags");
+    tagFollow("Follow").click();
+    cy.wait("@login").then(({ request }) => {
+      const target = new URL(request.url).searchParams.get("returnTo");
+      const returnUrl = new URL(target!, request.url);
+      expect(returnUrl.pathname).to.equal("/subscriptions");
+      expect(returnUrl.searchParams.get("pendingTag")).to.equal(fixture.tag.id);
+    });
+  });
+
+  it("UC11-UI01 / SX05-03 delivers one in-app event alert to a follower", () => {
+    signIn(fixture.student);
+    cy.visit("/subscriptions?tab=tags");
+    tagFollow("Follow").click();
+    cy.contains(`Following ${fixture.tag.name} tag.`).should("be.visible");
+    cy.visit("/account-suspended");
+    signIn(fixture.organizer);
+    cy.request("POST", `/api/organizer/events/${fixture.draft.id}/publish`)
+      .its("body.data.publicationStatus").should("equal", "published");
+    signIn(fixture.student);
+    cy.visit("/events");
+    cy.get('button[aria-label="Notifications (1 unread)"]:visible').click();
+    cy.contains('button', fixture.draft.title).should("be.visible");
+    cy.request("/api/notifications").its("body.meta.unreadCount").should("equal", 1);
+    signIn(fixture.otherStudent);
+    cy.request("/api/notifications").its("body.data").should("be.empty");
+  });
+
+  it("SX05-01/02 / SX06-05 delivers a club announcement and persists read actions", () => {
+    signIn(fixture.organizer);
+    cy.request("POST", `/api/organizer/clubs/${fixture.club.id}/members`, { userId: fixture.student.id });
+    for (const subject of ["First system announcement", "Second system announcement"]) {
+      cy.request("POST", `/api/organizer/clubs/${fixture.club.id}/notifications`, {
+        subject,
+        message: "The test club publishes a synthetic member announcement.",
+        audiences: ["members"],
+      }).its("status").should("be.oneOf", [200, 201]);
+    }
+
+    signIn(fixture.student);
+    cy.intercept({ method: "PATCH", pathname: /\/api\/notifications\/[^/]+$/ }).as("readNotification");
+    cy.visit("/events");
+    cy.get('button[aria-label="Notifications (3 unread)"]:visible').click();
+    cy.contains('button', "First system announcement").click();
+    cy.wait("@readNotification").its("response.statusCode").should("equal", 200);
+    cy.request("/api/notifications").its("body.meta.unreadCount").should("equal", 2);
+    cy.reload();
+    cy.get('button[aria-label="Notifications (2 unread)"]:visible').click();
+    action(/^Mark all read$/).click();
+    cy.get('button[aria-label="Notifications"]:visible').should("exist");
+    cy.reload();
+    cy.get('button[aria-label="Notifications"]:visible').should("exist");
+
+    signIn(fixture.otherStudent);
+    cy.request("/api/notifications").its("body.data").should("be.empty");
+  });
+});

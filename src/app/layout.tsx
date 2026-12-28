@@ -1,29 +1,26 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import styles from "./layout.module.css";
 
 export const metadata: Metadata = {
-  title: "My events | Fomous",
-  description: "Sign in with your HCMUS account to explore campus events.",
+  title: "Fomous | HCMUS campus events",
+  description: "Discover HCMUS campus events, clubs, seminars, and workshops.",
+  icons: {
+    apple: {
+      url: "/fomous-icons/apple-touch-icon.png",
+      sizes: "180x180",
+      type: "image/png",
+    },
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">
+        <a className={styles.skipLink} href="#main-content">Skip to main content</a>
+        {children}
+      </body>
     </html>
   );
 }

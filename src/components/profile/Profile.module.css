@@ -57,7 +57,7 @@
 
 .tabButton:focus-visible,
 .tabActive:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: -3px;
 }
 

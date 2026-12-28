@@ -16,11 +16,13 @@ import {
 import { getClubInitials } from "@/lib/events/format";
 import { loginHref, type AppRole } from "@/lib/rbac";
 import type { ClubDirectoryItemDto, TagDirectoryItemDto } from "@/types/subscription";
+import ClearFiltersButton from "../shared/ClearFiltersButton";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
 import { CheckIcon, PlusIcon, SearchIcon } from "./Icons";
 import { SubscriptionToast } from "./SubscriptionToast";
 import { UnsubscribeConfirmModal } from "./UnsubscribeConfirmModal";
+import { handleTabListKeyDown } from "../shared/tabListKeyboard";
 import styles from "./Subscriptions.module.css";
 
 type SubscriptionsTab = "clubs" | "tags";
@@ -69,6 +71,7 @@ export default function SubscriptionsView({
   const [pendingTagIds, setPendingTagIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [unfollowError, setUnfollowError] = useState("");
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<ClubDirectoryItemDto | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -272,6 +275,7 @@ export default function SubscriptionsView({
     Boolean(clubSearch.trim()) ||
     clubCategory !== "all" ||
     clubFilter !== "all";
+  const browsingFollowedClubs = clubFilter === "subscribed" && !clubSearch.trim();
 
   const clearClubFilters = () => {
     setClubSearch("");
@@ -327,6 +331,7 @@ export default function SubscriptionsView({
 
     dirtyClubIdsRef.current.add(club.id);
     setPendingClubIds((prev) => new Set(prev).add(club.id));
+    setUnfollowError("");
     try {
       const res = await unsubscribeClub(club.id);
       setClubs((prev) =>
@@ -345,10 +350,7 @@ export default function SubscriptionsView({
       showToast("success", `Unfollowed ${club.name}.`);
       router.refresh();
     } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error ? err.message : "Unable to unfollow club.",
-      );
+      setUnfollowError(err instanceof Error ? err.message : "Unable to unfollow club. Try again.");
     } finally {
       setPendingClubIds((prev) => {
         const next = new Set(prev);
@@ -529,7 +531,7 @@ export default function SubscriptionsView({
     <div className={styles.page}>
       <TopNavbar role={role} />
 
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <header className={styles.headerBlock}>
           <div className={styles.headerTitleRow}>
             <div>
@@ -559,13 +561,15 @@ export default function SubscriptionsView({
               className={styles.tablist}
               role="tablist"
               aria-label="Subscription categories"
+              onKeyDown={handleTabListKeyDown}
             >
               <button
                 type="button"
                 role="tab"
                 id="tab-clubs"
                 aria-selected={activeTab === "clubs"}
-                aria-controls="panel-clubs"
+                aria-controls={activeTab === "clubs" ? "panel-clubs" : undefined}
+                tabIndex={activeTab === "clubs" ? 0 : -1}
                 className={
                   activeTab === "clubs" ? styles.tabActive : styles.tab
                 }
@@ -578,7 +582,8 @@ export default function SubscriptionsView({
                 role="tab"
                 id="tab-tags"
                 aria-selected={activeTab === "tags"}
-                aria-controls="panel-tags"
+                aria-controls={activeTab === "tags" ? "panel-tags" : undefined}
+                tabIndex={activeTab === "tags" ? 0 : -1}
                 className={activeTab === "tags" ? styles.tabActive : styles.tab}
                 onClick={() => switchTab("tags")}
               >
@@ -652,13 +657,10 @@ export default function SubscriptionsView({
                     </div>
 
                     {hasClubFilters && (
-                      <button
-                        type="button"
-                        className={styles.clearLink}
+                      <ClearFiltersButton
+                        className={styles.clearFilters}
                         onClick={clearClubFilters}
-                      >
-                        Clear filters
-                      </button>
+                      />
                     )}
                   </div>
                 </div>
@@ -755,7 +757,10 @@ export default function SubscriptionsView({
                                   type="button"
                                   disabled={isBusy}
                                   className={styles.followingButton}
-                                  onClick={() => setUnsubscribeTarget(club)}
+                                  onClick={() => {
+                                    setUnfollowError("");
+                                    setUnsubscribeTarget(club);
+                                  }}
                                 >
                                   <CheckIcon size={14} />
                                   <span>Following</span>
@@ -782,24 +787,26 @@ export default function SubscriptionsView({
                 ) : (
                   <div className={styles.emptyCard}>
                     <h2>
-                      {clubFilter === "subscribed" && !clubSearch.trim()
+                      {browsingFollowedClubs
                         ? "No followed clubs yet"
                         : "No matching clubs found"}
                     </h2>
                     <p>
-                      {clubFilter === "subscribed" && !clubSearch.trim()
+                      {browsingFollowedClubs
                         ? "Follow student organizations to get notified when they post new events."
                         : "Try a different keyword or reset your category filters."}
                     </p>
-                    <button
-                      type="button"
-                      className={styles.primaryButton}
-                      onClick={clearClubFilters}
-                    >
-                      {clubFilter === "subscribed" && !clubSearch.trim()
-                        ? "Browse all clubs"
-                        : "Clear filters"}
-                    </button>
+                    {browsingFollowedClubs ? (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={clearClubFilters}
+                      >
+                        Browse all clubs
+                      </button>
+                    ) : (
+                      <ClearFiltersButton onClick={clearClubFilters} />
+                    )}
                   </div>
                 )}
               </section>
@@ -1098,6 +1105,7 @@ export default function SubscriptionsView({
           unsubscribeTarget ? pendingClubIds.has(unsubscribeTarget.id) : false
         }
         onClose={() => setUnsubscribeTarget(null)}
+        error={unfollowError}
         onConfirm={handleConfirmUnsubscribe}
       />
 

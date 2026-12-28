@@ -15,7 +15,8 @@ import { seedProfile, profileSessions } from "./seed-profile.mjs";
 const profileRun = process.argv.includes("--profile");
 const adminRun = process.argv.includes("--admin");
 const gridRun = process.argv.includes("--grid");
-const suite = adminRun ? "admin" : profileRun ? "profile" : gridRun ? "grid" : "calendar";
+const systemRun = process.argv.includes("--system");
+const suite = systemRun ? "system" : adminRun ? "admin" : profileRun ? "profile" : gridRun ? "grid" : "calendar";
 const suites = {
   calendar: {
     port: 3000,
@@ -36,6 +37,7 @@ const suites = {
     readyPath: "/admin",
   },
   grid: { port: 3231, spec: "event-grid", readyPath: "/events" },
+  system: { port: 3232, spec: "system", readyPath: "/api/events" },
 };
 const { port, spec, seed, readyPath } = suites[suite];
 const specPattern = `tests/cypress/e2e/${spec}/*.cy.ts`;
@@ -46,6 +48,35 @@ const baseUrl = `http://localhost:${port}`;
 const password = randomUUID();
 const authSecret =
   randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+const testAuth = {
+  APP_BASE_URL: baseUrl,
+  AUTH0_DOMAIN: "calendar.example.test",
+  AUTH0_CLIENT_ID: "calendar-test",
+  AUTH0_CLIENT_SECRET: "calendar-test",
+  AUTH0_SECRET: authSecret,
+};
+const systemEnvironment = systemRun ? {
+  DEFAULT_ADMIN_EMAIL: "",
+  NEXT_PUBLIC_APP_URL: baseUrl,
+  NEXT_PUBLIC_API_BASE_URL: "",
+  SMTP_HOST: "",
+  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_SECRET: "",
+} : {};
+
+if (systemRun && process.argv.includes("--build")) {
+  execFileSync(process.execPath, ["node_modules/next/dist/bin/next", "build", "--webpack"], {
+    env: {
+      ...process.env,
+      ...testAuth,
+      ...systemEnvironment,
+      DATABASE_URL: "postgresql://system:unused@127.0.0.1:1/system_build",
+    },
+    stdio: "inherit",
+    windowsHide: true,
+  });
+}
+
 let server;
 let created = false;
 try {
@@ -101,12 +132,14 @@ try {
       windowsHide: true,
       env: {
         ...process.env,
+        ...testAuth,
+        ...systemEnvironment,
         DATABASE_URL: databaseUrl,
-        APP_BASE_URL: baseUrl,
-        AUTH0_DOMAIN: "calendar.example.test",
-        AUTH0_CLIENT_ID: "calendar-test",
-        AUTH0_CLIENT_SECRET: "calendar-test",
-        AUTH0_SECRET: authSecret,
+        ...(systemRun && {
+          HTTP_PROXY: "http://127.0.0.1:1",
+          HTTPS_PROXY: "http://127.0.0.1:1",
+          NO_PROXY: "localhost,127.0.0.1",
+        }),
       },
     },
   );
@@ -118,7 +151,7 @@ try {
     if (
       adminRun || profileRun
         ? ready?.status === 307
-        : gridRun
+        : gridRun || systemRun
           ? ready?.ok
           : ready?.ok &&
             (await ready.json()).data.some((event) => event.slug === "robot-lab")
@@ -129,6 +162,7 @@ try {
   }
   process.env.DATABASE_URL = databaseUrl;
   process.env.AUTH0_SECRET = authSecret;
+  if (systemRun) process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL = databaseUrl;
   const specFlag = process.argv.indexOf("--spec");
   const result = await cypress.run({
     config: {

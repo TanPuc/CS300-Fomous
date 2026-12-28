@@ -43,10 +43,6 @@
   text-decoration: none;
 }
 
-.brand span {
-  color: #003f88;
-}
-
 .navLink,
 .currentLink,
 .link,
@@ -65,7 +61,7 @@
 }
 
 .currentLink {
-  border-color: #3b4cca;
+  border-color: var(--fomous-blue);
   color: #1f2328;
   font-weight: 600;
 }
@@ -78,7 +74,7 @@
 .link:focus-visible,
 .brand:focus-visible,
 .avatar:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 3px;
 }
 
@@ -109,15 +105,26 @@
 
 .search:focus-within {
   border-color: #003f88;
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
 .searchIcon {
+  display: block;
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
   background: url("/fomous-icons/search.svg") center / 18px 18px no-repeat;
+}
+
+.searchSubmit {
+  display: grid;
+  min-width: 28px;
+  height: 32px;
+  margin-inline-start: -6px;
+  place-items: center;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 .search input {
@@ -164,7 +171,7 @@
 }
 
 .notification:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
@@ -311,6 +318,7 @@
   font-weight: 700;
   color: #1f2328;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .notificationItemBody {
@@ -325,17 +333,22 @@
 
 .profileWrap {
   position: relative;
+  display: flex;
+  align-items: center;
   flex: 0 0 auto;
 }
 
 .avatar {
-  display: inline-block;
+  display: inline-grid;
+  place-items: center;
   width: 40px;
   height: 40px;
   flex: 0 0 auto;
   border-radius: 50%;
   overflow: hidden;
   background: #d4d7dc;
+  color: var(--fomous-blue);
+  font-weight: 700;
 }
 
 .avatar img {
@@ -358,13 +371,24 @@
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
 }
 
-.profilePopover::before {
-  content: "";
-  position: absolute;
-  top: -10px;
-  left: 0;
-  right: 0;
-  height: 10px;
+.profileToggle {
+  display: grid;
+  width: 32px;
+  height: 44px;
+  place-items: center;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.profileToggle:hover,
+.profileToggle[aria-expanded="true"] {
+  background: #f4f5f7;
+}
+
+.profileToggle span {
+  width: 12px;
+  height: 8px;
+  background: url("/fomous-icons/chevron-down.svg") center / contain no-repeat;
 }
 
 .profileHead {
@@ -486,7 +510,7 @@
 
 .profileMenuLink:focus-visible,
 .profileSignOut:focus-visible {
-  outline: 3px solid #9bbce0;
+  outline: 3px solid var(--fomous-focus);
   outline-offset: 2px;
 }
 
@@ -504,15 +528,16 @@
   min-height: 38px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: #b42318;
-  color: #fff;
+  border: 1px solid #d8dce2;
+  background: #fff;
+  color: #1f2328;
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
 }
 
 .profileSignOut:hover {
-  background: #911c13;
+  background: #f4f5f7;
 }
 
 .signIn {
@@ -569,7 +594,8 @@
     width: 100%;
     min-height: 48px;
     gap: 18px;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    row-gap: 0;
   }
 
   .actions {
@@ -581,6 +607,11 @@
   .search {
     flex: 1 1 auto;
     max-width: none;
+    min-width: 0;
+  }
+
+  .notificationPopover {
+    right: -72px;
   }
 }
 
@@ -591,7 +622,7 @@
   }
 
   .navigation {
-    gap: 12px;
+    gap: 0 12px;
   }
 
   .brand {
@@ -602,6 +633,7 @@
   .link,
   .unavailableLink {
     font-size: 13px;
+    min-height: 44px;
   }
 
   .actions .search {

@@ -119,11 +119,9 @@ async function ProfileContent({
 
   const myEventsPanel = (
     <MyEventsView
-      embedded
       initialRegistered={myEventsData.registered}
       initialPast={myEventsData.past}
-      initialSaved={myEventsData.saved}
-      drlSummary={myEventsData.drlSummary}
+      hasGoogleCalendarLinked={Boolean(connection && !connection.revokedAt)}
     />
   );
 
@@ -146,7 +144,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
   return (
     <div className={styles.page}>
       <TopNavbar profile role={context.role} />
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <h1>Profile &amp; account settings</h1>
         <Suspense fallback={<p role="status">Loading your profile…</p>}>
           <ProfileContent {...context} initialTab={initialTab} />

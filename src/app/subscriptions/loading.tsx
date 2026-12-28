@@ -6,7 +6,7 @@ export default function SubscriptionsLoading() {
   return (
     <div className={styles.page}>
       <TopNavbar />
-      <main
+      <main id="main-content" tabIndex={-1}
         className={styles.main}
         aria-busy="true"
         aria-label="Loading subscriptions"

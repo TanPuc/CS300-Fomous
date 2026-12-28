@@ -334,22 +334,8 @@
   justify-items: center;
 }
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(15, 23, 42, 0.52);
-}
-
 .dialog {
-  width: 100%;
   max-width: 540px;
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
   background: #fff;
   border: 1px solid #d8dce2;
   border-radius: 14px;

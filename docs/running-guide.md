@@ -285,6 +285,16 @@ pnpm test:e2e:profile
 
 The runner builds the app, applies migrations to a disposable PostgreSQL database, and uses Auth0 SDK test sessions to exercise profile editing and account access. For manual testing, run `pnpm db:migrate` against your local database and open `/profile` using your configured Auth0 sign-in.
 
+### System Test Cases
+
+```bash
+pnpm test:e2e:system
+```
+
+The runner uses port `3232`, starts a disposable PostgreSQL 15 container, applies the committed migrations, and deletes the container when the run ends. Its fixtures create unique students, organizers, administrators, events, and clubs for each test. The system specs run in CI and are excluded from the development-server Cypress command so those fixtures never run against the development database.
+
+Keep running the Grid, Calendar, Admin, and Profile suites for their existing cases. The [Cypress coverage notes](../tests/cypress/system-coverage.md) map both sets of specs to the workbook case IDs and list the expectations that still need product changes or live integration checks.
+
 ### Component Testing
 
 `cypress.config.ts` also configures Cypress Component Testing (`next` + `webpack`). Launch it with:

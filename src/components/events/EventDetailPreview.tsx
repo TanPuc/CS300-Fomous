@@ -63,28 +63,30 @@ export default function EventDetailPreview({
 
   return (
     <div className="bg-white text-[#1f2328]">
-      <div className={styles.banner}>
-        {event.bannerUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
+      {event.bannerUrl && (
+        <div className={styles.banner}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className={styles.bannerImage}
             src={event.bannerUrl}
-            alt={event.title}
+            alt=""
           />
-        ) : (
-          <span>
-            {clubName} · {event.category} (No banner selected)
-          </span>
-        )}
-      </div>
+        </div>
+      )}
 
       <section className={styles.eventHeading} aria-label="Event preview heading">
+        <h2>{event.title}</h2>
+        <p className={styles.eventSummary}>
+          {dateLabel} · {timeLabel} · {formatLocationSummary(event)}
+        </p>
         <div className={styles.badges}>
           <StatusBadge tone={statusTone} shape="label">
             {statusLabel}
           </StatusBadge>
           <StatusBadge>{event.format}</StatusBadge>
-          <StatusBadge>{event.category}</StatusBadge>
+          {!event.tags.some((tag) => tag.name === event.category) && (
+            <StatusBadge>{event.category}</StatusBadge>
+          )}
           {event.tags
             .filter((tag) => tag.slug !== "drl")
             .map((tag) => (
@@ -96,9 +98,6 @@ export default function EventDetailPreview({
             </TagChip>
           )}
         </div>
-        <h2 className="m-0 text-[26px] font-bold leading-[1.25] tracking-[-0.02em] text-[#1f2328]">
-          {event.title}
-        </h2>
         {onRequestEdit && (
           <p className={styles.previewNote}>
             Preview mirrors the student event page.{" "}

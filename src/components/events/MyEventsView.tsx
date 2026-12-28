@@ -1,206 +1,143 @@
 'use client';
 
-import React, { useState } from 'react';
-import { DrlSummary, EventTab, MyEventItem } from '@/types/my-events';
+import Link from 'next/link';
+import { useState } from 'react';
+import type { EventTab, MyEventItem } from '@/types/my-events';
 import { MyEventCard } from './MyEventCard';
 import { UnregisterConfirmDialog } from '@/components/shared/UnregisterConfirmDialog';
 
 interface MyEventsViewProps {
   initialRegistered: MyEventItem[];
   initialPast: MyEventItem[];
-  initialSaved: MyEventItem[];
-  drlSummary: DrlSummary;
-  searchQuery?: string;
-  embedded?: boolean;
+  hasGoogleCalendarLinked: boolean;
 }
 
 export function MyEventsView({
   initialRegistered,
   initialPast,
-  initialSaved,
-  drlSummary,
-  searchQuery = '',
-  embedded = false,
+  hasGoogleCalendarLinked,
 }: MyEventsViewProps) {
   const [activeTab, setActiveTab] = useState<EventTab>('registered');
-  const [registeredEvents, setRegisteredEvents] =
-    useState<MyEventItem[]>(initialRegistered);
-  const [pastEvents] = useState<MyEventItem[]>(initialPast);
-  const [savedEvents] = useState<MyEventItem[]>(initialSaved);
-
-  // Dialog & Sync state
-  const [eventToUnregister, setEventToUnregister] =
-    useState<MyEventItem | null>(null);
+  const [registeredEvents, setRegisteredEvents] = useState(initialRegistered);
+  const [eventToUnregister, setEventToUnregister] = useState<MyEventItem | null>(null);
   const [isUnregistering, setIsUnregistering] = useState(false);
+  const [unregisterError, setUnregisterError] = useState('');
+  const [syncingId, setSyncingId] = useState<string | null>(null);
 
-  const currentList =
-    activeTab === 'registered'
-      ? registeredEvents
-      : activeTab === 'past'
-      ? pastEvents
-      : savedEvents;
+  const visibleEvents = activeTab === 'registered' ? registeredEvents : initialPast;
+  const registeredDrlEvents = registeredEvents.filter(
+    (event) => event.isDrl && event.statusBadge !== 'Cancelled' && event.statusBadge !== 'Unavailable',
+  ).length;
 
-  const filteredEvents = currentList.filter((item) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      item.title.toLowerCase().includes(q) ||
-      item.organizerName.toLowerCase().includes(q) ||
-      item.categoryTag.toLowerCase().includes(q)
-    );
-  });
-
-  const handleConfirmUnregister = async () => {
-    if (!eventToUnregister) return;
+  async function handleConfirmUnregister() {
+    if (!eventToUnregister || isUnregistering) return;
     setIsUnregistering(true);
+    setUnregisterError('');
     try {
-      const res = await fetch(
-        `/api/events/register?eventId=${eventToUnregister.id}`,
-        { method: 'DELETE' }
+      const response = await fetch(
+        '/api/events/register?eventId=' + encodeURIComponent(eventToUnregister.id),
+        { method: 'DELETE' },
       );
-      if (res.ok) {
-        setRegisteredEvents((prev) =>
-          prev.filter((e) => e.id !== eventToUnregister.id)
-        );
-        setEventToUnregister(null);
-      }
+      if (!response.ok) throw new Error('Unregister request failed');
+      setRegisteredEvents((previous) => previous.filter((event) => event.id !== eventToUnregister.id));
+      setEventToUnregister(null);
+    } catch {
+      setUnregisterError('We couldn’t confirm the cancellation. Try again.');
     } finally {
       setIsUnregistering(false);
     }
-  };
+  }
 
-  const handleReSyncCalendar = async (event: MyEventItem) => {
+  async function handleSync(event: MyEventItem) {
+    if (syncingId) return;
+    setSyncingId(event.id);
+    let syncState: MyEventItem['syncState'] = 'FAILED';
     try {
-      const res = await fetch('/api/events/register', {
+      const response = await fetch('/api/events/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          eventId: event.id,
-          syncCalendar: true,
-          reminder: '1_hour',
-        }),
+        body: JSON.stringify({ eventId: event.id, syncCalendar: true, reminder: '1_hour' }),
       });
-      const data = (await res.json()) as { syncStatus?: string };
-
-      setRegisteredEvents((prev) =>
-        prev.map((item) =>
-          item.id === event.id
-            ? {
-                ...item,
-                syncState: data.syncStatus === 'SYNCED' ? 'SYNCED' : 'FAILED',
-              }
-            : item
-        )
-      );
+      const data = (await response.json()) as { syncStatus?: string };
+      if (response.ok && data.syncStatus === 'SYNCED') syncState = 'SYNCED';
     } catch {
-      setRegisteredEvents((prev) =>
-        prev.map((item) =>
-          item.id === event.id ? { ...item, syncState: 'FAILED' } : item
-        )
-      );
+      // A failed request can be retried from the event card.
+    } finally {
+      setRegisteredEvents((previous) => previous.map((item) =>
+        item.id === event.id ? { ...item, syncState } : item,
+      ));
+      setSyncingId(null);
     }
-  };
+  }
 
   return (
-    <div className="space-y-6">
-      {!embedded && (
-        <h1 className="text-2xl font-bold text-slate-900">My Events</h1>
+    <div className="space-y-5">
+      {registeredDrlEvents > 0 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <strong>{registeredDrlEvents}</strong>{' '}
+          {registeredDrlEvents === 1 ? 'registration' : 'registrations'} for DRL-eligible events
+        </p>
       )}
 
-      {/* Your DRL summary module */}
-      <section className="rounded-xl border border-amber-700/40 bg-amber-50/40 p-5">
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-amber-800 px-2.5 py-0.5 text-[11px] font-bold text-white">
-            DRL
-          </span>
-          <h2 className="text-sm font-bold text-amber-950">
-            Your DRL summary
-          </h2>
-        </div>
+      <nav className="flex gap-6 border-b border-slate-200" aria-label="My Events tabs">
+        {([
+          ['registered', 'Registered'],
+          ['past', 'Past'],
+        ] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={activeTab === tab}
+            onClick={() => setActiveTab(tab)}
+            className={activeTab === tab
+              ? 'min-h-11 border-b-2 border-[var(--fomous-blue)] text-sm font-semibold text-slate-900'
+              : 'min-h-11 border-b-2 border-transparent text-sm font-semibold text-slate-600 hover:text-slate-900'}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
-        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          <div className="rounded-lg border border-amber-700/30 bg-white p-4">
-            <p className="text-2xl font-bold text-amber-950">
-              {drlSummary.eventsAttended}
-            </p>
-            <p className="mt-1 text-[11px] font-bold tracking-wider text-amber-900 uppercase">
-              Events attended
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-amber-700/30 bg-white p-4">
-            <p className="text-2xl font-bold text-amber-950">
-              +{drlSummary.pointsEarned}
-            </p>
-            <p className="mt-1 text-[11px] font-bold tracking-wider text-amber-900 uppercase">
-              Points earned
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-amber-700/30 bg-white p-4">
-            <p className="text-2xl font-bold text-amber-950">
-              {drlSummary.registeredDrlEvents}
-            </p>
-            <p className="mt-1 text-[11px] font-bold tracking-wider text-amber-900 uppercase">
-              Registered DRL events
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Tabs */}
-      <div className="border-b border-slate-200">
-        <nav className="-mb-px flex gap-6" aria-label="My Events tabs">
-          {(
-            [
-              { id: 'registered', label: 'Registered' },
-              { id: 'past', label: 'Past' },
-              { id: 'saved', label: 'Saved' },
-            ] as { id: EventTab; label: string }[]
-          ).map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`border-b-2 pb-3 text-sm font-semibold transition ${
-                  isActive
-                    ? 'border-[#0B4F9F] text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* Event Cards List */}
-      <div className="space-y-3.5">
-        {filteredEvents.length > 0 ? (
-          filteredEvents.map((event) => (
+      {visibleEvents.length > 0 ? (
+        <div className="space-y-3.5">
+          {visibleEvents.map((event) => (
             <MyEventCard
               key={event.id}
               event={event}
-              onUnregisterClick={(ev) => setEventToUnregister(ev)}
-              onSyncClick={handleReSyncCalendar}
+              canManage={activeTab === 'registered'}
+              hasGoogleCalendarLinked={hasGoogleCalendarLinked}
+              isSyncing={syncingId === event.id}
+              isSyncBusy={Boolean(syncingId)}
+              onUnregisterClick={() => {
+                setUnregisterError('');
+                setEventToUnregister(event);
+              }}
+              onSyncClick={() => void handleSync(event)}
             />
-          ))
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-            No events found in {activeTab}.
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-6">
+          <h2 className="font-bold">{activeTab === 'registered' ? 'No current registrations' : 'No past events'}</h2>
+          <p className="text-sm text-slate-600">
+            {activeTab === 'registered'
+              ? 'Events you register for will appear here.'
+              : 'Your registrations will appear here after the events end.'}
+          </p>
+          {activeTab === 'registered' && (
+            <Link href="/events" className="inline-flex min-h-11 items-center text-sm font-bold text-[var(--fomous-blue)] hover:underline">
+              Browse events
+            </Link>
+          )}
+        </section>
+      )}
 
-      {/* Unregister Confirmation Modal */}
       <UnregisterConfirmDialog
         isOpen={Boolean(eventToUnregister)}
         eventTitle={eventToUnregister?.title ?? ''}
         isSyncedToCalendar={eventToUnregister?.syncState === 'SYNCED'}
         isSubmitting={isUnregistering}
+        error={unregisterError}
         onClose={() => setEventToUnregister(null)}
         onConfirm={handleConfirmUnregister}
       />

@@ -37,21 +37,25 @@ describe("Admin Dashboard and user authorization", () => {
     cy.get("#admin-user-search").type("22120088");
     cy.contains("Club Lead").should("be.visible");
     cy.get("#admin-user-role").select("club_organizer");
+    cy.get("#admin-user-status").select("active");
     cy.contains("Club Lead").should("be.visible");
+    cy.get("table:visible tbody tr").should("have.length", 1);
 
     // Keyboard focus: open dialog, verify Escape closes and restores focus
     cy.get('button[aria-label="Edit User Club Lead"]:visible').focus().click();
-    cy.get('[role="dialog"]').should("be.visible");
+    cy.get('dialog[open]').should("be.visible");
     cy.focused().should("have.id", "edit-user-role");
-    cy.focused().type("{esc}");
-    cy.get('[role="dialog"]').should("not.exist");
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.get('dialog[open]').should("not.exist");
     cy.focused().should("have.attr", "aria-label", "Edit User Club Lead");
 
     // Self-modification controls disabled for own admin account
-    cy.get("#admin-user-search").clear();
+    cy.get("#admin-user-search").clear().should("have.value", "");
     cy.get("#admin-user-role").select("all");
+    cy.get("#admin-user-status").select("all");
+    cy.location("search").should("not.include", "search=");
     cy.get('button[aria-label="Edit User Primary Admin"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").should("be.disabled");
       cy.get('input[name="accountStatus"][value="suspended"]').should(
         "be.disabled",
@@ -77,7 +81,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.contains("Target Student").should("be.visible");
     cy.get('button[aria-label="Edit User Target Student"]:visible').click();
 
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").select("club_organizer");
       cy.get("#edit-user-reason").type("Appointed club coordinator");
       cy.contains("button", "Save changes").click();
@@ -110,7 +114,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.get("#admin-user-search").type("Secondary Admin");
     cy.contains("Secondary Admin").should("be.visible");
     cy.get('button[aria-label="Edit User Secondary Admin"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").select("student");
       cy.contains("button", "Save changes").click();
     });
@@ -118,7 +122,7 @@ describe("Admin Dashboard and user authorization", () => {
       "be.visible",
     );
 
-    cy.get('[role="dialog"]').should("not.exist");
+    cy.get('dialog[open]').should("not.exist");
     cy.contains("tr", "Secondary Admin").within(() => {
       cy.contains("td", "Student").should("be.visible");
     });
@@ -153,7 +157,7 @@ describe("Admin Dashboard and user authorization", () => {
 
     // Restore the second administrator for the remaining fixture-driven tests.
     cy.get('button[aria-label="Edit User Secondary Admin"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get("#edit-user-role").select("platform_admin");
       cy.contains("button", "Save changes").click();
     });
@@ -176,7 +180,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.contains("Target Student").should("be.visible");
     cy.get('button[aria-label="Edit User Target Student"]:visible').click();
 
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get('input[name="accountStatus"][value="suspended"]').check();
       cy.contains(
         "Suspending this account will block access immediately",
@@ -208,32 +212,36 @@ describe("Admin Dashboard and user authorization", () => {
     cy.request({ url: "/api/profile/avatar", failOnStatusCode: false })
       .its("status")
       .should("eq", 403);
-    cy.intercept("GET", "/auth/logout*", {
+    cy.intercept({ method: "GET", pathname: "/auth/logout" }, {
       statusCode: 200,
+      headers: { "cache-control": "no-store" },
       body: "logout intercepted",
-    }).as("suspendedProfileLogout");
+    }).as("suspendedLogout");
     cy.visit("/profile");
-    cy.wait("@suspendedProfileLogout")
+    cy.wait("@suspendedLogout")
       .its("request.url")
       .then((url) => {
         expect(decodeURIComponent(url)).to.include("/account-suspended");
       });
-    cy.intercept("GET", "/auth/logout*", {
-      statusCode: 200,
-      body: "logout intercepted",
-    }).as("suspendedEventsLogout");
     cy.visit("/events");
-    cy.wait("@suspendedEventsLogout")
+    cy.wait("@suspendedLogout")
       .its("request.url")
       .then((url) => {
         expect(decodeURIComponent(url)).to.include("/account-suspended");
       });
+    // Clear the cookie on the stub page before notice links can prefetch and roll it.
+    cy.location("pathname").should("eq", "/auth/logout");
+    cy.clearCookie("__session");
+    cy.request({ url: "/auth/profile", failOnStatusCode: false })
+      .its("status")
+      .should("eq", 401);
     cy.visit("/account-suspended");
     cy.get('[role="alert"]').should("contain.text", "suspended");
 
     // Public event pages remain available once signed out
-    cy.clearCookie("__session");
     cy.visit("/events");
+    cy.location("pathname").should("eq", "/events");
+    cy.contains("h1", "Discover events").should("be.visible");
     cy.contains("a", "Sign in").should("be.visible");
 
     // 4. Reactivate Target Student as admin
@@ -241,7 +249,7 @@ describe("Admin Dashboard and user authorization", () => {
     cy.visit("/admin?search=22120099");
     cy.contains("Target Student").should("be.visible");
     cy.get('button[aria-label="Edit User Target Student"]:visible').click();
-    cy.get('[role="dialog"]').within(() => {
+    cy.get('dialog[open]').within(() => {
       cy.get('input[name="accountStatus"][value="active"]').check();
       cy.get("#edit-user-reason").type("Cleared after review");
       cy.contains("button", "Save changes").click();

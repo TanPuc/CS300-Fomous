@@ -66,6 +66,7 @@ export default function EventDetails({
     initialIsSubscribedToClub,
   );
   const [isMutatingClub, setIsMutatingClub] = useState(false);
+  const [unfollowError, setUnfollowError] = useState("");
   const [isUnsubscribeOpen, setIsUnsubscribeOpen] = useState(false);
   const [bannerExpanded, setBannerExpanded] = useState(false);
   const pendingClubHandledRef = useRef(false);
@@ -114,6 +115,7 @@ export default function EventDetails({
     }
 
     if (isSubscribedToClub) {
+      setUnfollowError("");
       setIsUnsubscribeOpen(true);
       return;
     }
@@ -137,16 +139,14 @@ export default function EventDetails({
   const handleConfirmUnsubscribe = async () => {
     if (!event.club || isMutatingClub) return;
     setIsMutatingClub(true);
+    setUnfollowError("");
     try {
       await unsubscribeClub(event.club.id);
       setIsSubscribedToClub(false);
       setIsUnsubscribeOpen(false);
       showToast("success", `Unfollowed ${event.club.name}.`);
     } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error ? err.message : "Unable to unfollow club.",
-      );
+      setUnfollowError(err instanceof Error ? err.message : "Unable to unfollow club. Try again.");
     } finally {
       setIsMutatingClub(false);
     }
@@ -192,7 +192,7 @@ export default function EventDetails({
     <div className={styles.page}>
       <TopNavbar role={role} />
 
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <Link className={styles.backLink} href="/events">
           ← Back to feed
         </Link>
@@ -209,10 +209,8 @@ export default function EventDetails({
           </div>
         )}
 
-        <div
-          className={`${styles.banner} ${bannerExpanded ? styles.bannerExpanded : ""}`}
-        >
-          {event.bannerUrl ? (
+        {event.bannerUrl && (
+          <div className={`${styles.banner} ${bannerExpanded ? styles.bannerExpanded : ""}`}>
             <button
               type="button"
               className={styles.bannerTrigger}
@@ -231,24 +229,28 @@ export default function EventDetails({
                     : styles.bannerImage
                 }
                 src={event.bannerUrl}
-                alt={event.title}
+                alt=""
               />
               <span className={styles.bannerTogglePill} aria-hidden="true">
                 {bannerExpanded ? "Collapse banner" : "View full banner"}
               </span>
             </button>
-          ) : (
-            <span>{clubName} · {event.category}</span>
-          )}
-        </div>
+          </div>
+        )}
 
         <section className={styles.eventHeading} aria-labelledby="event-title">
+          <h1 id="event-title">{event.title}</h1>
+          <p className={styles.eventSummary}>
+            {dateLabel} · {timeLabel} · {formatLocationSummary(event)}
+          </p>
           <div className={styles.badges}>
             <StatusBadge tone={statusTone} shape="label">
               {statusLabel}
             </StatusBadge>
             <StatusBadge>{event.format}</StatusBadge>
-            <StatusBadge>{event.category}</StatusBadge>
+            {!event.tags.some((tag) => tag.name === event.category) && (
+              <StatusBadge>{event.category}</StatusBadge>
+            )}
             {event.tags
               .filter((tag) => tag.slug !== "drl")
               .map((tag) => (
@@ -281,7 +283,6 @@ export default function EventDetails({
               )
             )}
           </div>
-          <h1 id="event-title">{event.title}</h1>
         </section>
 
         <div className={styles.detailsLayout}>
@@ -574,6 +575,7 @@ export default function EventDetails({
         clubName={clubName}
         isSubmitting={isMutatingClub}
         onClose={() => setIsUnsubscribeOpen(false)}
+        error={unfollowError}
         onConfirm={handleConfirmUnsubscribe}
       />
 

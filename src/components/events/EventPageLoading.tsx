@@ -11,7 +11,7 @@ export default function EventPageLoading({ view }: { view: "feed" | "calendar" }
           <FomousWordmark />
         </div>
       </div>
-      <main className={styles.main}>
+      <main id="main-content" tabIndex={-1} className={styles.main}>
         <p className={styles.status} role="status">
           {calendar ? "Loading calendar…" : "Loading events…"}
         </p>
