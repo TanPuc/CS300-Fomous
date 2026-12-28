@@ -1,5 +1,10 @@
 import { action, eventPath, signIn, systemFixture, type SystemFixture } from "../../support/system";
 
+const galleryPhoto = {
+  fixture: "gallery-photo.png,null",
+  headers: { "content-type": "image/png" },
+};
+
 describe("Public event discovery and media", () => {
   let fixture: SystemFixture;
   const card = () => cy.contains("main article:visible", fixture.upcoming.title);
@@ -168,14 +173,7 @@ describe("Public event discovery and media", () => {
   });
 
   it("UC07-UI01 renders recap, slides, and gallery thumbnails on an archived event", () => {
-    const png = Cypress.Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-      "base64",
-    );
-    cy.intercept("GET", "https://media.example.test/photo-*.png", {
-      body: png,
-      headers: { "content-type": "image/png" },
-    });
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
     cy.visit(eventPath(fixture.archived));
     cy.contains("h2", "Resources & materials").should("be.visible");
     cy.contains("Campus slides").should("be.visible");
@@ -185,14 +183,7 @@ describe("Public event discovery and media", () => {
   });
 
   it("UC07-UI02 opens a high-resolution photo in the lightbox viewer", () => {
-    const png = Cypress.Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-      "base64",
-    );
-    cy.intercept("GET", "https://media.example.test/photo-*.png", {
-      body: png,
-      headers: { "content-type": "image/png" },
-    });
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
     cy.visit(eventPath(fixture.archived));
     cy.get('button[title="Campus photo one"]').click();
     cy.get('dialog[open][aria-label="Event gallery"]').within(() => {
@@ -202,14 +193,7 @@ describe("Public event discovery and media", () => {
   });
 
   it("UC07-UI03 cycles gallery photos with Next/Previous buttons and arrow keys", () => {
-    const png = Cypress.Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-      "base64",
-    );
-    cy.intercept("GET", "https://media.example.test/photo-*.png", {
-      body: png,
-      headers: { "content-type": "image/png" },
-    });
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
     cy.visit(eventPath(fixture.archived));
     action(/^Open gallery$/).click();
     const gallery = () => cy.get('dialog[open][aria-label="Event gallery"]');
@@ -222,14 +206,7 @@ describe("Public event discovery and media", () => {
   });
 
   it("UC07-UI04 closes the lightbox via Escape and Close while keeping details open", () => {
-    const png = Cypress.Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-      "base64",
-    );
-    cy.intercept("GET", "https://media.example.test/photo-*.png", {
-      body: png,
-      headers: { "content-type": "image/png" },
-    });
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
     cy.visit(eventPath(fixture.archived));
     action(/^Open gallery$/).click();
     const gallery = () => cy.get('dialog[open][aria-label="Event gallery"]');
@@ -249,28 +226,23 @@ describe("Public event discovery and media", () => {
   });
 
   it("UC07-UI06 shows a fallback with Retry when a gallery photo fails and recovers", () => {
-    const png = Cypress.Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-      "base64",
-    );
     let fail = true;
     cy.intercept("GET", /^https:\/\/media\.example\.test\/photo-one\.png(\?.*)?$/, (req) => {
       if (fail) {
         req.reply({ statusCode: 404 });
       } else {
-        req.reply({ body: png, headers: { "content-type": "image/png" } });
+        req.reply(galleryPhoto);
       }
-    }).as("photoOne");
-    cy.intercept("GET", /^https:\/\/media\.example\.test\/photo-two\.png(\?.*)?$/, {
-      body: png,
-      headers: { "content-type": "image/png" },
     });
+    cy.intercept("GET", /^https:\/\/media\.example\.test\/photo-two\.png(\?.*)?$/, galleryPhoto);
     cy.visit(eventPath(fixture.archived));
     cy.contains("h2", "Resources & materials").scrollIntoView().should("be.visible");
     cy.get('button[aria-label="Retry loading Campus photo one"]').should("be.visible");
     cy.then(() => { fail = false; });
     cy.get('button[aria-label="Retry loading Campus photo one"]').click();
-    cy.get('img[alt="Campus photo one"]').should("be.visible");
+    cy.get<HTMLImageElement>('img[alt="Campus photo one"]')
+      .should("be.visible")
+      .then(($image) => $image[0].decode());
   });
 
   it("UC08-UI01/02/03/05 renders independent HTTPS resources with safe tab attributes", () => {

@@ -38,6 +38,7 @@ export default defineConfig({
 
   viewportWidth: 1280,
   viewportHeight: 1000,
+  fixturesFolder: "tests/cypress/fixtures",
   screenshotsFolder: "tests/cypress/artifacts/screenshots",
   videosFolder: "tests/cypress/artifacts/videos",
   video: false,
