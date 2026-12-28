@@ -19,6 +19,7 @@ import type { ClubDirectoryItemDto, TagDirectoryItemDto } from "@/types/subscrip
 import ClearFiltersButton from "../shared/ClearFiltersButton";
 import SiteFooter from "../shared/SiteFooter";
 import TopNavbar from "../shared/TopNavbar";
+import Modal from "../shared/Modal";
 import { CheckIcon, PlusIcon, SearchIcon } from "./Icons";
 import { SubscriptionToast } from "./SubscriptionToast";
 import { UnsubscribeConfirmModal } from "./UnsubscribeConfirmModal";
@@ -27,6 +28,30 @@ import styles from "./Subscriptions.module.css";
 
 type SubscriptionsTab = "clubs" | "tags";
 type ClubFilterMode = "all" | "subscribed";
+type DigestFrequency = "daily" | "weekly" | "off";
+
+interface DigestPreferencesState {
+  frequency: DigestFrequency;
+  drlOnly: boolean;
+}
+
+interface DigestPreviewData {
+  preferences: DigestPreferencesState;
+  matchingEventCount: number;
+  events: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    clubName: string;
+    startAt: string | null;
+    locationSummary: string;
+    hasDrl: boolean;
+    tagNames: string[];
+  }>;
+  subject: string;
+  text: string;
+  html: string;
+}
 
 interface SubscriptionsViewProps {
   role: AppRole;
@@ -38,6 +63,7 @@ interface SubscriptionsViewProps {
   initialSearch?: string;
   initialCategory?: string;
   initialFilter?: ClubFilterMode;
+  initialDigestPreferences?: DigestPreferencesState;
 }
 
 interface ToastState {
@@ -56,6 +82,10 @@ export default function SubscriptionsView({
   initialSearch = "",
   initialCategory = "all",
   initialFilter = "all",
+  initialDigestPreferences = {
+    frequency: "daily",
+    drlOnly: false,
+  },
 }: SubscriptionsViewProps) {
   const router = useRouter();
   const [clubs, setClubs] = useState<ClubDirectoryItemDto[]>(initialClubs);
@@ -75,6 +105,19 @@ export default function SubscriptionsView({
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<ClubDirectoryItemDto | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [digestFrequency, setDigestFrequency] = useState<DigestFrequency>(
+    initialDigestPreferences.frequency,
+  );
+  const [digestDrlOnly, setDigestDrlOnly] = useState(
+    initialDigestPreferences.drlOnly,
+  );
+  const [savingDigest, setSavingDigest] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [digestPreview, setDigestPreview] = useState<DigestPreviewData | null>(
+    null,
+  );
   const pendingHandledRef = useRef(false);
   const dirtyClubIdsRef = useRef<Set<string>>(new Set());
   const dirtyTagIdsRef = useRef<Set<string>>(new Set());
@@ -524,6 +567,59 @@ export default function SubscriptionsView({
         next.delete(tag.id);
         return next;
       });
+    }
+  };
+
+  const handleSaveDigestSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated || savingDigest) return;
+    setSavingDigest(true);
+    try {
+      const res = await fetch("/api/subscriptions/digest", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          frequency: digestFrequency,
+          drlOnly: digestDrlOnly,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) {
+        showToast(
+          "error",
+          body?.error?.message || "Unable to save digest settings.",
+        );
+        return;
+      }
+      setDigestFrequency(body.data.frequency);
+      setDigestDrlOnly(Boolean(body.data.drlOnly));
+      showToast("success", "Digest preferences saved.");
+    } catch {
+      showToast("error", "Unable to save digest settings.");
+    } finally {
+      setSavingDigest(false);
+    }
+  };
+
+  const handleOpenDigestPreview = async () => {
+    if (!isAuthenticated) return;
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const res = await fetch("/api/subscriptions/digest/preview", {
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) {
+        setPreviewError(body?.error?.message || "Unable to load email preview.");
+        return;
+      }
+      setDigestPreview(body.data as DigestPreviewData);
+    } catch {
+      setPreviewError("Unable to load email preview.");
+    } finally {
+      setPreviewLoading(false);
     }
   };
 
@@ -1080,16 +1176,84 @@ export default function SubscriptionsView({
               </section>
             )}
 
-            <section className={styles.sectionCard}>
-              <h2 className={styles.sidebarTitle}>Email alert preferences</h2>
-              <p className={styles.sidebarCopy}>
+            <section className={styles.sectionCard} aria-labelledby="digest-settings-heading">
+              <h2 id="digest-settings-heading" className={styles.sidebarTitle}>
+                Email digest settings
+              </h2>
+              {isAuthenticated ? (
+                <form
+                  onSubmit={handleSaveDigestSettings}
+                  className={styles.digestForm}
+                >
+                  <label className={styles.digestField} htmlFor="digest-frequency">
+                    Frequency
+                    <select
+                      id="digest-frequency"
+                      className={styles.digestSelect}
+                      value={digestFrequency}
+                      onChange={(e) =>
+                        setDigestFrequency(e.currentTarget.value as DigestFrequency)
+                      }
+                    >
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly (Mondays)</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </label>
+
+                  <p className={styles.digestScheduleNote}>
+                    Dispatches at 07:00 GMT+7 · Weekly sends every Monday.
+                  </p>
+
+                  <div className={styles.digestSwitchRow}>
+                    <span
+                      id="digest-drl-only-label"
+                      className={styles.digestSwitchLabel}
+                    >
+                      Notify for DRL events only
+                    </span>
+                    <button
+                      id="digest-drl-only"
+                      type="button"
+                      role="switch"
+                      aria-checked={digestDrlOnly}
+                      aria-labelledby="digest-drl-only-label"
+                      className={[
+                        styles.switchTrack,
+                        digestDrlOnly ? styles.switchOn : styles.switchOff,
+                      ].join(" ")}
+                      onClick={() => setDigestDrlOnly((prev) => !prev)}
+                    >
+                      <span className={styles.switchThumb} />
+                    </button>
+                  </div>
+
+                  <div className={styles.digestActions}>
+                    <button
+                      type="submit"
+                      disabled={savingDigest}
+                      className={styles.primaryButton}
+                    >
+                      {savingDigest ? "Saving..." : "Save settings"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.digestSecondaryButton}
+                      onClick={() => void handleOpenDigestPreview()}
+                    >
+                      View full template
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <p className={styles.sidebarCopy}>
+                  Sign in to configure your email digest schedule and preview upcoming alerts.
+                </p>
+              )}
+              <p className={styles.sidebarNote}>
                 New follows enable email alerts by default. Use the{" "}
                 <strong>Email alerts</strong> toggle on any followed club or tag
                 to pause updates without unfollowing.
-              </p>
-              <p className={styles.sidebarNote}>
-                You can also follow tags directly from any event card or event
-                details page using the inline <strong>+</strong> chip button.
               </p>
             </section>
           </aside>
@@ -1110,6 +1274,88 @@ export default function SubscriptionsView({
       />
 
       <SubscriptionToast toast={toast} onDismiss={() => setToast(null)} />
+
+      {previewOpen && (
+        <Modal
+          aria-label="Email digest preview"
+          onDismiss={() => setPreviewOpen(false)}
+          style={{ maxWidth: 640 }}
+        >
+          <div className={styles.previewDialogBody}>
+            <div className={styles.previewDialogHeader}>
+              <h2 className={styles.previewDialogTitle}>
+                Email digest preview
+              </h2>
+              <button
+                type="button"
+                className={styles.digestSecondaryButton}
+                onClick={() => setPreviewOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            {previewLoading ? (
+              <p role="status" className={styles.sidebarCopy}>
+                Building digest preview…
+              </p>
+            ) : previewError ? (
+              <p role="alert" className={styles.previewError}>
+                {previewError}
+              </p>
+            ) : digestPreview ? (
+              <>
+                <div className={styles.previewMeta}>
+                  <div>
+                    Subject:{" "}
+                    <span className={styles.previewSubject}>
+                      {digestPreview.subject}
+                    </span>
+                  </div>
+                  <div>
+                    Schedule:{" "}
+                    {digestPreview.preferences.frequency === "weekly"
+                      ? "Weekly (Mondays at 07:00 GMT+7)"
+                      : digestPreview.preferences.frequency === "off"
+                        ? "Off"
+                        : "Daily (07:00 GMT+7)"}
+                    {digestPreview.preferences.drlOnly
+                      ? " · DRL events only"
+                      : ""}
+                  </div>
+                </div>
+                {digestPreview.events.length === 0 ? (
+                  <p className={styles.previewEmpty}>
+                    No upcoming events in the next 7 days match your current followed clubs, tags, and DRL filter.
+                  </p>
+                ) : (
+                  <ul className={styles.previewEventList}>
+                    {digestPreview.events.map((event) => (
+                      <li key={event.id} className={styles.previewEventItem}>
+                        <div className={styles.previewEventTitle}>
+                          {event.title}
+                        </div>
+                        <div className={styles.previewEventMeta}>
+                          {event.clubName} · {event.locationSummary}
+                          {event.hasDrl ? " · DRL" : ""}
+                        </div>
+                        {event.tagNames.length > 0 && (
+                          <div className={styles.previewEventMeta}>
+                            Tags: {event.tagNames.join(", ")}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <pre className={styles.previewTemplate}>
+                  {digestPreview.text}
+                </pre>
+              </>
+            ) : null}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

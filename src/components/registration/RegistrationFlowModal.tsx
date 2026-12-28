@@ -55,6 +55,7 @@ export function RegistrationFlowModal({
   const [isLoading, setIsLoading] = useState(false);
   const [isRestoring, setIsRestoring] = useState(Boolean(initialStep && autoRegisterOnReturn));
   const [error, setError] = useState("");
+  const [eventEnded, setEventEnded] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [wasSynced, setWasSynced] = useState(false);
   const [googleCalendarUrl, setGoogleCalendarUrl] = useState<string | null>(
@@ -67,7 +68,17 @@ export function RegistrationFlowModal({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ eventId: event.id, syncCalendar: false }),
     });
-    if (!response.ok) throw new Error("Registration request failed");
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        code?: string;
+      } | null;
+      const err = new Error(payload?.error || "Registration request failed") as Error & {
+        code?: string;
+      };
+      err.code = payload?.code;
+      throw err;
+    }
   }, [event.id]);
 
   // Clean up OAuth return params after the modal is opened by the parent.
@@ -101,8 +112,18 @@ export function RegistrationFlowModal({
       setWasSynced(false);
       setStep("SUCCESS");
       onRegistered?.();
-    } catch {
-      setError("We couldn’t confirm your registration. Try again.");
+    } catch (err) {
+      const ended = (err as { code?: string })?.code === "EVENT_ENDED";
+      if (ended) {
+        setEventEnded(true);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "This event has ended and cannot be added to your calendar.",
+        );
+      } else {
+        setError("We couldn’t confirm your registration. Try again.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -148,7 +169,17 @@ export function RegistrationFlowModal({
         registered?: boolean;
         syncStatus?: string;
         calendarEventUrl?: string;
+        error?: string;
+        code?: string;
       };
+
+      if (res.status === 409 && data.code === "EVENT_ENDED") {
+        setEventEnded(true);
+        setError(
+          data.error || "This event has ended and cannot be added to your calendar.",
+        );
+        return;
+      }
 
       if (!res.ok || !data.registered) {
         throw new Error("Registration request failed");
@@ -323,8 +354,8 @@ export function RegistrationFlowModal({
             <button
               type="button"
               onClick={handleCompleteSync}
-              disabled={isLoading}
-              className="rounded-lg bg-[var(--fomous-blue)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)]"
+              disabled={isLoading || eventEnded}
+              className="rounded-lg bg-[var(--fomous-blue)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--fomous-blue-hover)] disabled:opacity-50"
             >
               {isLoading ? "Adding..." : "Add to calendar"}
             </button>

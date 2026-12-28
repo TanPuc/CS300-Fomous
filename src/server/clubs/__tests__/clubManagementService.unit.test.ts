@@ -158,6 +158,8 @@ function makeUser(overrides: Partial<User> = {}): User {
     role: "student",
     emailVerifiedAt: now,
     lastLoginAt: now,
+    digestFrequency: "daily",
+    digestDrlOnly: false,
     isActive: true,
     createdAt: now,
     updatedAt: now,

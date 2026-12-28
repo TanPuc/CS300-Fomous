@@ -4,8 +4,12 @@ import {
   ensureEventGridFixtures,
   ensureProfileFixtures,
   createSystemFixture,
+  createOverlappingSystemEvent,
+  expireSystemEvent,
+  listSystemEmailDeliveries,
   mintAdminTestSession,
   prepareCalendarRegistrationFixtures,
+  tagSystemEventDrl,
 } from "./tests/cypress/tasks";
 
 export default defineConfig({
@@ -22,8 +26,12 @@ export default defineConfig({
         ensureEventGridFixtures,
         ensureProfileFixtures,
         createSystemFixture,
+        createOverlappingSystemEvent,
+        expireSystemEvent,
+        listSystemEmailDeliveries,
         mintAdminTestSession,
         prepareCalendarRegistrationFixtures,
+        tagSystemEventDrl,
       });
     },
   },

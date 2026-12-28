@@ -28,6 +28,8 @@ export const users = pgTable(
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     isActive: boolean("is_active").notNull().default(true),
+    digestFrequency: text("digest_frequency").notNull().default("daily"),
+    digestDrlOnly: boolean("digest_drl_only").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -54,5 +56,11 @@ export type UserUpdate = Partial<
 >;
 export type SafeUser = Omit<
   User,
-  "passwordHash" | "auth0Subject" | "studentId" | "faculty" | "profileAvatar"
+  | "passwordHash"
+  | "auth0Subject"
+  | "studentId"
+  | "faculty"
+  | "profileAvatar"
+  | "digestFrequency"
+  | "digestDrlOnly"
 >;

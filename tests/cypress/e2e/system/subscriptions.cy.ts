@@ -63,6 +63,79 @@ describe("Subscriptions and student notifications", () => {
     cy.contains("a", fixture.otherClub.name).should("not.exist");
   });
 
+  it("UC10-UI04 enforces weekly Monday-only digest scheduling and DRL-only preference", () => {
+    cy.task("tagSystemEventDrl", fixture.upcoming.id);
+    signIn(fixture.student);
+    cy.visit("/subscriptions");
+    clubRow().contains("button", /^Follow$/).click();
+    cy.contains(`Following ${fixture.club.name}.`).should("be.visible");
+
+    cy.get("#digest-frequency").select("weekly");
+    cy.get("#digest-drl-only").should("have.attr", "aria-checked", "false").click();
+    cy.get("#digest-drl-only").should("have.attr", "aria-checked", "true");
+    cy.contains("Dispatches at 07:00 GMT+7 · Weekly sends every Monday.").should("be.visible");
+    cy.intercept("PATCH", "/api/subscriptions/digest").as("saveDigest");
+    action(/^Save settings$/).click();
+    cy.wait("@saveDigest").its("response.statusCode").should("equal", 200);
+    cy.contains("Digest preferences saved.").should("be.visible");
+
+    cy.reload();
+    cy.get("#digest-frequency").should("have.value", "weekly");
+    cy.get("#digest-drl-only").should("have.attr", "aria-checked", "true");
+
+    // Tuesday ICT (2026-12-29): weekly subscriber must be skipped.
+    cy.request("/api/cron/email-digest?date=2026-12-29&force=1").its("status").should("equal", 200);
+    cy.task<Array<{ templateType: string; status: string }>>(
+      "listSystemEmailDeliveries",
+      fixture.student.email,
+    ).should((rows) => {
+      expect(rows.some((row) => row.templateType === "event_digest")).to.equal(false);
+    });
+
+    // Monday ICT (2026-12-28): weekly subscriber receives the digest.
+    cy.request("/api/cron/email-digest?date=2026-12-28&force=1").its("status").should("equal", 200);
+    cy.task<Array<{ templateType: string; status: string }>>(
+      "listSystemEmailDeliveries",
+      fixture.student.email,
+    ).should((rows) => {
+      expect(rows.some((row) => row.templateType === "event_digest")).to.equal(true);
+    });
+  });
+
+  it("UC11-UI05 reflects followed tags and DRL filter in the email digest preview modal", () => {
+    signIn(fixture.student);
+    cy.visit("/subscriptions?tab=tags");
+    tagFollow("Follow").click();
+    cy.contains(`Following ${fixture.tag.name} tag.`).should("be.visible");
+
+    action(/^View full template$/).click();
+    cy.get('dialog[open][aria-label="Email digest preview"]').within(() => {
+      cy.contains(fixture.upcoming.title).should("be.visible");
+      action(/^Close$/).click();
+    });
+
+    cy.get("#digest-drl-only").should("have.attr", "aria-checked", "false").click();
+    cy.get("#digest-drl-only").should("have.attr", "aria-checked", "true");
+    action(/^Save settings$/).click();
+    cy.contains("Digest preferences saved.").should("be.visible");
+    action(/^View full template$/).click();
+    cy.get('dialog[open][aria-label="Email digest preview"]').within(() => {
+      cy.contains("No upcoming events in the next 7 days match").should("be.visible");
+      action(/^Close$/).click();
+    });
+  });
+
+  it("UC10-UI01 / SX04-03 follows and unfollows a club directly from Event Details", () => {
+    signIn(fixture.student);
+    cy.visit(eventPath(fixture.upcoming));
+    cy.contains("section", "Hosted by").within(() => {
+      action(/^Follow$/).click();
+      action(/^Following$/).should("be.visible").click();
+    });
+    action(/^Unfollow$/).click();
+    cy.contains("section", "Hosted by").contains("button", /^Follow$/).should("be.visible");
+  });
+
   it("UC10-UI05 preserves the requested club at the Auth0 handoff", () => {
     stubSubscriptionLogin();
     cy.visit("/subscriptions");
@@ -121,6 +194,20 @@ describe("Subscriptions and student notifications", () => {
     cy.get('button[aria-label="Notifications (1 unread)"]:visible').click();
     cy.contains('button', fixture.draft.title).should("be.visible");
     cy.request("/api/notifications").its("body.meta.unreadCount").should("equal", 1);
+    signIn(fixture.otherStudent);
+    cy.request("/api/notifications").its("body.data").should("be.empty");
+  });
+
+  it("UC10-UI01 / SX05-03 delivers one in-app notification to a club follower on publish", () => {
+    signIn(fixture.student);
+    cy.request("POST", "/api/subscriptions/clubs", { clubId: fixture.club.id, notifyEmail: true });
+    signIn(fixture.organizer);
+    cy.request("POST", `/api/organizer/events/${fixture.draft.id}/publish`)
+      .its("body.data.publicationStatus").should("equal", "published");
+    signIn(fixture.student);
+    cy.request("/api/notifications").its("body.data").should((items) => {
+      expect(items.some((item: { eventId: string }) => item.eventId === fixture.draft.id)).to.equal(true);
+    });
     signIn(fixture.otherStudent);
     cy.request("/api/notifications").its("body.data").should("be.empty");
   });

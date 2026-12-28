@@ -85,6 +85,13 @@
       "when": 1798455451934,
       "tag": "0011_feed_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798456000000,
+      "tag": "0012_tag_taxonomy_and_digest_prefs",
+      "breakpoints": true
     }
   ]
 }

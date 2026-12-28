@@ -4,7 +4,7 @@ import styles from "@/components/events/EventDetails.module.css"
 
 import { EventResourceDto, EventResourceType } from "@/types/event";
 import { StatusBadge } from "../shared/StatusBadge";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Modal from "../shared/Modal";
 
 const RESOURCE_LABELS: Record<EventResourceType, string> = {
@@ -127,14 +127,45 @@ function PhotoVideoLightbox({
 
 function ResourceImage({ resource, onClick }: EventResourceProp) {
   const [imageError, setImageError] = useState(!resource.url);
+  const [attempt, setAttempt] = useState(0);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) {
+      const id = window.requestAnimationFrame(() => setImageError(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [attempt, resource.url]);
+
+  const imageSrc =
+    resource.url && attempt > 0
+      ? `${resource.url}${resource.url.includes("?") ? "&" : "?"}retry=${attempt}`
+      : resource.url;
 
   const content = imageError ? (
     <div className={styles.imageFallback}>
       <span>{resource.title || "Photo"}</span>
+      {resource.url && (
+        <button
+          type="button"
+          aria-label={`Retry loading ${resource.title || "photo"}`}
+          className="mt-2 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#003f88] hover:bg-slate-50"
+          onClick={(e) => {
+            e.stopPropagation();
+            setAttempt((prev) => prev + 1);
+            setImageError(false);
+          }}
+        >
+          Retry
+        </button>
+      )}
     </div>
   ) : (
     <img
-      src={resource.url}
+      key={attempt}
+      ref={imgRef}
+      src={imageSrc}
       alt={resource.title}
       loading="lazy"
       className={styles.resourceImage}
@@ -142,7 +173,7 @@ function ResourceImage({ resource, onClick }: EventResourceProp) {
     />
   );
 
-  if (!resource.url || !onClick) {
+  if (!resource.url || !onClick || imageError) {
     return <div className={styles.imageItem}>{content}</div>;
   }
 

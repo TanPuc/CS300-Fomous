@@ -12,6 +12,7 @@
     "test:e2e:profile": "next build --webpack && node tests/cypress/run-calendar.mjs --profile",
     "test:e2e:admin": "next build --webpack && node tests/cypress/run-calendar.mjs --admin",
     "test:e2e:system": "node tests/cypress/run-calendar.mjs --system --build",
+    "test:e2e:pipeline": "node tests/cypress/run-pipeline-system.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "pnpm build && pnpm test:auth",

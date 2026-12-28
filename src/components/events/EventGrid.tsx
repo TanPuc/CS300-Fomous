@@ -105,11 +105,20 @@ export default function EventGrid({
       if (!params.get("scale")) params.set("scale", "month");
       if (search.trim()) params.set("q", search.trim());
       else params.delete("q");
-      if (tag && tag !== "all" && !params.getAll("tag").includes(tag)) {
+      const nextTags = new Set(params.getAll("tag"));
+      if (tag && tag !== "all") nextTags.add(tag);
+      if (drlOnly) nextTags.add("drl");
+      if (nextTags.size > 0) {
         params.delete("tag");
-        params.append("tag", tag);
+        for (const value of nextTags) params.append("tag", value);
       }
     } else {
+      const activeTags = params.getAll("tag");
+      if (activeTags.length > 0) {
+        const nonDrl = activeTags.find((item) => item !== "drl");
+        if (nonDrl) setTag(nonDrl);
+        if (activeTags.includes("drl")) setDrlOnly(true);
+      }
       params.delete("view");
       params.delete("scale");
       params.delete("date");

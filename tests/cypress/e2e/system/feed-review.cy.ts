@@ -122,13 +122,18 @@ describe("Admin feed review and operations", () => {
   });
 });
 
-it("SX11-03/04 rejects a concurrent feed request and cancels the existing run record", () => {
+it("SX11-03 rejects a concurrent feed run request for an active source", () => {
   systemFixture({ activeRun: true }).then((fixture) => {
     signIn(fixture.admin);
-    const url = "/api/admin/feed/runs";
-    cy.request({ method: "POST", url, body: { site: "fbb", mode: "retrieve" }, failOnStatusCode: false })
+    cy.request({ method: "POST", url: "/api/admin/feed/runs", body: { site: "fbb", mode: "retrieve" }, failOnStatusCode: false })
       .its("status").should("equal", 409);
-    cy.request("POST", `${url}/${fixture.feedRunId}/cancel`).its("body.data")
+  });
+});
+
+it("SX11-04 cancels an active feed run record with administrator reason", () => {
+  systemFixture({ activeRun: true }).then((fixture) => {
+    signIn(fixture.admin);
+    cy.request("POST", `/api/admin/feed/runs/${fixture.feedRunId}/cancel`).its("body.data")
       .should("include", { status: "failed", errorMessage: "Cancelled by administrator." });
   });
 });

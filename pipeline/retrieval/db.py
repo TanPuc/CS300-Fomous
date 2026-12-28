@@ -387,11 +387,12 @@ def select_unprocessed_posts(
     connection, prompt_version: str, limit: int, site: str | None = None
 ) -> list[dict]:
     if is_postgres(connection):
-        params: list = [prompt_version]
+        params: list = []
         site_filter = ""
         if site and site != "all":
             site_filter = "AND p.source_site = %s"
             params.append(site)
+        params.append(prompt_version)
         params.append(limit)
         with connection.cursor() as cur:
             cur.execute(f"""

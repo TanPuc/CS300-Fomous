@@ -28,15 +28,39 @@ vi.mock("@/database", () => ({
     locationName: "events.location_name",
     locationAddress: "events.location_address",
     meetingUrl: "events.meeting_url",
+    drlPoints: "events.drl_points",
+    drlCategory: "events.drl_category",
     publicationStatus: "events.publication_status",
     deletedAt: "events.deleted_at",
+  },
+  eventTags: {
+    eventId: "event_tags.event_id",
+    tagId: "event_tags.tag_id",
+  },
+  tags: {
+    id: "tags.id",
+    name: "tags.name",
+    slug: "tags.slug",
+    isActive: "tags.is_active",
   },
   userClubSubscriptions: {
     userId: "ucs.user_id",
     clubId: "ucs.club_id",
     notifyEmail: "ucs.notify_email",
   },
-  users: { id: "users.id", email: "users.email", fullName: "users.full_name", isActive: "users.is_active" },
+  userTagSubscriptions: {
+    userId: "uts.user_id",
+    tagId: "uts.tag_id",
+    notifyEmail: "uts.notify_email",
+  },
+  users: {
+    id: "users.id",
+    email: "users.email",
+    fullName: "users.full_name",
+    isActive: "users.is_active",
+    digestFrequency: "users.digest_frequency",
+    digestDrlOnly: "users.digest_drl_only",
+  },
 }));
 
 vi.mock("@/server/db", () => ({
@@ -56,7 +80,9 @@ import {
   buildDigestMessages,
   getDigestWindow,
   getIctDate,
+  isWeeklyDigestDay,
   runEmailDigest,
+  shouldReceiveDigest,
   type DigestSubscriber,
   type EligibleDigestEvent,
 } from "../digestService";
@@ -157,11 +183,14 @@ describe("digestService", () => {
           locationName: "Hall A",
           locationAddress: null,
           meetingUrl: null,
+          drlPoints: null,
+          drlCategory: null,
           clubName: "Coding Club",
         },
       ]))
+      .mockReturnValueOnce(makeQuery([]))
       .mockReturnValueOnce(makeQuery([
-        { userId: "u1", email: "student@fomous.local", fullName: "Student", clubId: "c1" },
+        { userId: "u1", email: "student@fomous.local", fullName: "Student", clubId: "c1", digestFrequency: "daily", digestDrlOnly: false },
       ]));
 
     const result = await runEmailDigest({ now: new Date("2026-12-28T02:00:00Z") });
@@ -220,5 +249,86 @@ describe("digestService", () => {
       loggedCount: 0,
       failedCount: 0,
     });
+  });
+
+  it("enforces daily, Monday-only weekly, and off schedules in Asia/Ho_Chi_Minh", () => {
+    const mondayIct = new Date("2026-12-28T00:00:00+07:00");
+    const tuesdayIct = new Date("2026-12-29T00:00:00+07:00");
+
+    expect(isWeeklyDigestDay(mondayIct)).toBe(true);
+    expect(isWeeklyDigestDay(tuesdayIct)).toBe(false);
+
+    expect(shouldReceiveDigest("daily", mondayIct)).toBe(true);
+    expect(shouldReceiveDigest("daily", tuesdayIct)).toBe(true);
+    expect(shouldReceiveDigest("weekly", mondayIct)).toBe(true);
+    expect(shouldReceiveDigest("weekly", tuesdayIct)).toBe(false);
+    expect(shouldReceiveDigest("off", mondayIct)).toBe(false);
+    expect(shouldReceiveDigest("off", tuesdayIct)).toBe(false);
+  });
+
+  it("skips weekly subscribers on non-Monday ICT dates and honors drlOnly", async () => {
+    const tuesdayIct = new Date("2026-12-29T00:00:00+07:00");
+    mocks.dbSelect
+      .mockReturnValueOnce(makeQuery([
+        {
+          id: "e1",
+          clubId: "c1",
+          title: "Non-DRL Talk",
+          slug: "non-drl-talk",
+          startAt: new Date("2026-12-30T02:00:00Z"),
+          locationName: "Hall A",
+          locationAddress: null,
+          meetingUrl: null,
+          drlPoints: null,
+          drlCategory: null,
+          clubName: "Coding Club",
+        },
+        {
+          id: "e2",
+          clubId: "c1",
+          title: "DRL Lab",
+          slug: "drl-lab",
+          startAt: new Date("2026-12-31T02:00:00Z"),
+          locationName: "Hall B",
+          locationAddress: null,
+          meetingUrl: null,
+          drlPoints: 5,
+          drlCategory: "3.1",
+          clubName: "Coding Club",
+        },
+      ]))
+      .mockReturnValueOnce(makeQuery([]))
+      .mockReturnValueOnce(makeQuery([
+        {
+          userId: "u-weekly",
+          email: "weekly@fomous.local",
+          fullName: "Weekly User",
+          clubId: "c1",
+          digestFrequency: "weekly",
+          digestDrlOnly: false,
+        },
+        {
+          userId: "u-off",
+          email: "off@fomous.local",
+          fullName: "Off User",
+          clubId: "c1",
+          digestFrequency: "off",
+          digestDrlOnly: false,
+        },
+        {
+          userId: "u-daily-drl",
+          email: "daily-drl@fomous.local",
+          fullName: "Daily DRL User",
+          clubId: "c1",
+          digestFrequency: "daily",
+          digestDrlOnly: true,
+        },
+      ]));
+
+    await runEmailDigest({ now: tuesdayIct });
+    const sent = mocks.dispatchEmails.mock.calls[0][0];
+    expect(sent).toHaveLength(1);
+    expect(sent[0].recipientEmail).toBe("daily-drl@fomous.local");
+    expect(sent[0].text).toBe("DRL Lab");
   });
 });
