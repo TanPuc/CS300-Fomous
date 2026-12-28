@@ -37,7 +37,7 @@ export interface ResolvedRecipient {
   fullName: string | null;
 }
 
-function summarizeLocation(event: Pick<Event, "locationName" | "locationAddress" | "meetingUrl">): string {
+export function summarizeLocation(event: Pick<Event, "locationName" | "locationAddress" | "meetingUrl">): string {
   const parts = [event.locationName, event.locationAddress, event.meetingUrl]
     .map((v) => v?.trim())
     .filter(Boolean);

@@ -21,6 +21,8 @@
     "db:generate": "drizzle-kit generate --config=src/database/drizzle.config.ts",
     "db:migrate": "tsx src/database/migrate.ts",
     "db:seed": "tsx src/database/seed/seed.ts",
+    "digest:run": "node scripts/run-digest.mjs",
+    "digest:schedule": "node scripts/digest-scheduler.mjs",
     "db:test": "vitest run --config src/database/vitest.config.mts",
     "test:unit": "vitest run --config vitest.unit.config.mts"
   },
