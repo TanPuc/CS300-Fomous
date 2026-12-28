@@ -31,7 +31,7 @@ import {
   type FeedActor,
 } from "./feedReviewService";
 
-const ALLOWED_SITES = new Set(["fbb", "hcmus_main", "all"]);
+const ALLOWED_SITES = new Set(["fbb", "hcmus_main", "fetel", "mst", "math", "phys", "environment", "fis", "geology", "all"]);
 const ALLOWED_MODES = new Set(["full", "retrieve", "extract"]);
 const STALE_ORPHAN_RUN_MS = 90_000;
 const activeRunProcesses = new Map<string, ChildProcess>();
@@ -247,7 +247,7 @@ export const FeedPipelineService = {
     const site = (input.site ?? "all").trim();
     if (!ALLOWED_SITES.has(site)) {
       throw new FeedValidationError("Unsupported feed source site.", {
-        site: "Choose fbb, hcmus_main, or all.",
+        site: "Choose fbb, hcmus_main, fetel, mst, math, phys, environment, fis, geology, or all.",
       });
     }
 

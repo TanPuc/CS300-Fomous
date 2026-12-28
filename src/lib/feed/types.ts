@@ -10,7 +10,13 @@ import type { EventTagDto, ManagedClubOption, PaginationMeta } from "@/lib/event
 export const FEED_SOURCE_SITES = [
   { key: "fbb", label: "Faculty of Biology & Biotechnology (FBB)", baseUrl: "https://fbb.hcmus.edu.vn", enabled: true },
   { key: "hcmus_main", label: "HCMUS Main Portal (Student News)", baseUrl: "https://hcmus.edu.vn", enabled: true },
-  { key: "chemistry", label: "Faculty of Chemistry (Placeholder)", baseUrl: "https://chemistry.hcmus.edu.vn", enabled: false },
+  { key: "fetel", label: "Faculty of Electronics & Telecommunications (FETEL)", baseUrl: "https://fetel.hcmus.edu.vn", enabled: true },
+  { key: "mst", label: "Faculty of Materials Science & Technology (MST)", baseUrl: "https://mst.hcmus.edu.vn", enabled: true },
+  { key: "math", label: "Faculty of Mathematics & Computer Science (MATH)", baseUrl: "https://math.hcmus.edu.vn", enabled: true },
+  { key: "phys", label: "Faculty of Physics & Engineering Physics (PHYS)", baseUrl: "https://phys.hcmus.edu.vn", enabled: true },
+  { key: "environment", label: "Faculty of Environment", baseUrl: "https://environment.hcmus.edu.vn", enabled: true },
+  { key: "fis", label: "Faculty of Interdisciplinary Science (FIS)", baseUrl: "https://fis.hcmus.edu.vn", enabled: true },
+  { key: "geology", label: "Faculty of Geology", baseUrl: "https://geology.hcmus.edu.vn", enabled: true },
 ] as const;
 
 export type FeedSourceSiteKey = (typeof FEED_SOURCE_SITES)[number]["key"];

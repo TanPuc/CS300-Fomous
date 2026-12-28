@@ -31,6 +31,28 @@ def test_process_once_and_keep_non_events(connection, post, model_output, model_
     assert "selected=0" in capsys.readouterr().out
 
 
+def test_new_prompt_reprocesses_once_and_preserves_description_sections(
+    connection, post, model_output, monkeypatch,
+):
+    db.upsert_post(connection, post)
+    description = "Hội thảo dành cho sinh viên.\n\nĐăng ký đến hết ngày 28/12/2026."
+    complete = Mock(side_effect=[
+        json.dumps(dict(model_output, description="Old summary")),
+        json.dumps(dict(model_output, description=description)),
+    ])
+    monkeypatch.setattr(llm, "complete", complete)
+    with monkeypatch.context() as old:
+        old.setattr(config, "PROMPT_VERSION", "v1")
+        assert pipeline.run(connection, 1) == 0
+
+    assert pipeline.run(connection, 1) == 0
+    assert pipeline.run(connection, 1) == 0
+    assert complete.call_count == 2
+    assert {
+        row["prompt_version"]: row["description"] for row in db.structured_posts(connection)
+    } == {"v1": "Old summary", config.PROMPT_VERSION: description}
+
+
 def test_format_retry_exhaustion_continues_and_paces_posts(
     connection, post, model_reply, monkeypatch, capsys,
 ):
