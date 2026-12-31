@@ -1,16 +1,22 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readdirSync } from "node:fs";
+import { readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import cypress from "cypress";
+import libCoverage from "istanbul-lib-coverage";
 import { seedAdmin, adminSessions } from "./seed-admin.mjs";
 import { seedCalendar } from "./seed-calendar.mjs";
 import { seedProfile, profileSessions } from "./seed-profile.mjs";
+import { startSmtpFixture } from "./smtp-fixture.mjs";
+import { googleCalendarFixture } from "./google-calendar-fixture.mjs";
+import { verifyDevelopmentSeed } from "./verify-development-seed.mjs";
 
 // Each invocation owns a fresh database and an available app port.
 const profileRun = process.argv.includes("--profile");
@@ -18,6 +24,7 @@ const adminRun = process.argv.includes("--admin");
 const gridRun = process.argv.includes("--grid");
 const systemRun = process.argv.includes("--system");
 const suite = systemRun ? "system" : adminRun ? "admin" : profileRun ? "profile" : gridRun ? "grid" : "calendar";
+const coverageDir = process.env.FOMOUS_CYPRESS_COVERAGE_DIR;
 const suites = {
   calendar: {
     spec: "event-calendar",
@@ -68,6 +75,9 @@ const systemEnvironment = systemRun ? {
 } : {};
 
 let server;
+let smtp;
+let systemFixtures;
+let seedCoverage;
 let created = false;
 try {
   if (systemRun && process.argv.includes("--build")) {
@@ -116,6 +126,11 @@ try {
       migrationsFolder: "src/database/migrations",
     });
     if (seed) await seed(pool);
+    if (systemRun && process.argv.includes("--build")) {
+      const seedOutput = coverageDir && path.join(coverageDir, "seed.tmp.json");
+      seedCoverage = await verifyDevelopmentSeed(pool, databaseUrl, seedOutput);
+      if (seedOutput) unlinkSync(seedOutput);
+    }
   } finally {
     await pool.end();
   }
@@ -123,9 +138,27 @@ try {
   const portReleased = once(portReservation, "close");
   portReservation.close();
   await portReleased;
+  if (systemRun) {
+    smtp = await startSmtpFixture();
+    systemFixtures = createHttpServer((request, response) => {
+      if (request.url === "/sitemap.xml") {
+        response.writeHead(200, { "Content-Type": "application/xml" });
+        response.end('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
+      } else if (request.url === "/robots.txt") {
+        response.writeHead(200, { "Content-Type": "text/plain" });
+        response.end("User-agent: *\nAllow: /\n");
+      } else {
+        void googleCalendarFixture(request, response);
+      }
+    });
+    systemFixtures.listen(0, appHost);
+    await once(systemFixtures, "listening");
+  }
   server = spawn(
     process.execPath,
     [
+      ...(coverageDir ? ["--require", "./scripts/coverage/server.cjs"] : []),
+      ...(systemRun ? ["--require", "./tests/cypress/google-calendar-proxy.cjs"] : []),
       "node_modules/next/dist/bin/next",
       "start",
       "-H",
@@ -134,7 +167,7 @@ try {
       String(port),
     ],
     {
-      stdio: "inherit",
+      stdio: coverageDir ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
       windowsHide: true,
       env: {
         ...process.env,
@@ -142,6 +175,20 @@ try {
         ...systemEnvironment,
         DATABASE_URL: databaseUrl,
         ...(systemRun && {
+          SMTP_HOST: appHost,
+          SMTP_PORT: String(smtp.port),
+          SMTP_SECURE: "false",
+          SMTP_USER: "",
+          SMTP_PASS: "",
+          SMTP_FROM: "Fomous Test <no-reply@example.test>",
+          GOOGLE_CLIENT_ID: "fomous-system-client",
+          GOOGLE_CLIENT_SECRET: "fomous-system-secret",
+          GOOGLE_OAUTH_STATE_SECRET: authSecret,
+          FOMOUS_GOOGLE_FIXTURE_ORIGIN: `http://${appHost}:${systemFixtures.address().port}`,
+          PIPELINE_FBB_BASE_URL: `http://${appHost}:${systemFixtures.address().port}`,
+          PIPELINE_FBB_SITEMAP_URL: `http://${appHost}:${systemFixtures.address().port}/sitemap.xml`,
+          PIPELINE_REQUEST_DELAY_SECONDS: "0",
+          PIPELINE_RETRY_BACKOFF_SECONDS: "0",
           HTTP_PROXY: "http://127.0.0.1:1",
           HTTPS_PROXY: "http://127.0.0.1:1",
           NO_PROXY: "localhost,127.0.0.1",
@@ -169,12 +216,16 @@ try {
   process.env.DATABASE_URL = databaseUrl;
   process.env.AUTH0_SECRET = authSecret;
   if (systemRun) process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL = databaseUrl;
+  if (coverageDir) process.env.FOMOUS_CYPRESS_COVERAGE_FILE = path.join(coverageDir, `${suite}-browser.json`);
   const specFlag = process.argv.indexOf("--spec");
   const result = await cypress.run({
     config: {
       baseUrl,
       specPattern,
       screenshotsFolder: `tests/cypress/artifacts/screenshots/${suite}`,
+      ...(systemRun && {
+        expose: { googleFixtureOrigin: `http://${appHost}:${systemFixtures.address().port}` },
+      }),
     },
     ...(adminRun && {
       env: { adminSessions: await adminSessions(authSecret) },
@@ -184,6 +235,15 @@ try {
     }),
     spec: specFlag >= 0 ? process.argv[specFlag + 1] : specPattern,
   });
+  if (coverageDir) {
+    const received = once(server, "message", { signal: AbortSignal.timeout(10_000) });
+    server.send("fomous:coverage");
+    const [{ coverage }] = await received;
+    if (!Object.keys(coverage).length) throw new Error(`${suite} server produced no coverage counters.`);
+    const combined = libCoverage.createCoverageMap(coverage);
+    if (seedCoverage) combined.merge(seedCoverage);
+    writeFileSync(path.join(coverageDir, `${suite}-server.json`), JSON.stringify(combined.toJSON()));
+  }
   if (
     result.status === "failed" ||
     !result.totalTests ||
@@ -212,5 +272,7 @@ try {
     server.kill();
     await closed;
   }
+  await smtp?.close();
+  if (systemFixtures?.listening) await new Promise((resolve) => systemFixtures.close(resolve));
   if (created) docker("stop", "-t", "1", name);
 }

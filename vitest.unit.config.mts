@@ -9,8 +9,16 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.unit.test.ts"],
+    include: ["src/**/*.unit.test.{ts,tsx}"],
     clearMocks: true,
     restoreMocks: true,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.unit.test.{ts,tsx}", "src/**/*.d.ts", "src/database/tests/**"],
+      reportsDirectory: "coverage/unit/typescript",
+      reporter: ["text-summary", "json-summary", "html"],
+      reportOnFailure: true,
+    },
   },
 });

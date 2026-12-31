@@ -87,6 +87,23 @@ describe("Club directory, organizer roster and admin approval", () => {
     signIn(fixture.organizer);
     cy.request({ method: "POST", url: members(), body: { userId: fixture.student.id }, failOnStatusCode: false })
       .its("status").should("be.oneOf", [403, 409]);
+    cy.visit(`/organizer/clubs/${fixture.club.id}`);
+    cy.contains('[role="alert"]', "Synthetic club suspension").should("be.visible");
+    action(/Add Student/).should("be.disabled");
+    cy.contains("a", "+ Create Event").should("not.exist");
+    action("Club Profile").click();
+    action("Save Club Profile").should("be.disabled");
+    action("Notify Club").click();
+    cy.contains("Suspended clubs cannot send notifications until reactivated.").should("be.visible");
+    cy.request({
+      method: "POST",
+      url: "/api/organizer/events",
+      body: {
+        title: "Draft for suspended club", clubId: fixture.club.id, mode: "draft",
+        startAt: fixture.startAt, endAt: fixture.endAt,
+      },
+      failOnStatusCode: false,
+    }).its("body.error.code").should("equal", "CLUB_SUSPENDED");
     signIn(fixture.admin);
     cy.request("PATCH", url, { action: "reactivate" }).its("body.data.status").should("equal", "verified");
     cy.visit(`/clubs/${fixture.club.slug}`);

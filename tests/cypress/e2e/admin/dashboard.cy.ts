@@ -41,6 +41,31 @@ describe("Admin Dashboard and user authorization", () => {
       sessions = adminSessions;
     });
   });
+
+  it("recovers the user directory and audit history after service failures using keyboard navigation", () => {
+    const failure = { statusCode: 503, body: { error: { message: "Temporarily unavailable" } } };
+    useSessionCookie("admin");
+    cy.intercept({ method: "GET", pathname: "/api/admin/users", times: 1 }, failure).as("failedUsers");
+    cy.visit("/admin");
+    cy.wait("@failedUsers");
+    cy.contains("Temporarily unavailable").should("be.visible");
+    cy.contains("button", /^Retry$/).click();
+    cy.contains("table:visible", "Primary Admin").should("be.visible");
+
+    cy.intercept({ method: "GET", pathname: "/api/admin/audit-logs", times: 1 }, failure).as("failedAudit");
+    cy.get('#tab-users').focus();
+    cy.press(Cypress.Keyboard.Keys.LEFT);
+    cy.focused().should("have.id", "tab-audit-log");
+    cy.wait("@failedAudit");
+    cy.contains("Temporarily unavailable").should("be.visible");
+    cy.contains("button", /^Retry$/).click();
+    cy.contains("Temporarily unavailable").should("not.exist");
+    cy.get("#tab-audit-log").should("have.attr", "aria-selected", "true").focus();
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
+    cy.focused().should("have.id", "tab-users");
+    cy.contains("table:visible", "Primary Admin").should("be.visible");
+  });
+
   it("supports desktop and mobile layouts, filtering, pagination, and keyboard-accessible editing", () => {
     useSessionCookie("admin");
     cy.visit("/admin");

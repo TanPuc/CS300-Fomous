@@ -2,7 +2,8 @@ from contextlib import closing
 from unittest.mock import patch
 
 from retrieval import db
-from retrieval.models import Post
+from retrieval.models import Post, PostRef
+import sync_sqlite
 from sync_sqlite import sync_sqlite_to_postgres
 
 
@@ -67,3 +68,52 @@ def test_sync_sqlite_to_postgres_reads_and_forwards_rows(tmp_path):
     mock_upsert_post.assert_called_once()
     mock_insert_struct.assert_called_once()
     mock_log_err.assert_called_once()
+
+
+def test_sync_legacy_staging_preserves_skipped_posts_and_ignores_invalid_tags(tmp_path):
+    path = tmp_path / "staging.db"
+    stamp = "2026-12-16T09:00:00+07:00"
+    ref = PostRef("https://example.test/navigation", "2026-12-16")
+    with closing(db.init_db(str(path))) as conn:
+        db.upsert_not_post(conn, "fbb", ref, stamp)
+        conn.execute(
+            "INSERT INTO posts (url, source_site, status, tags, image_urls, fetched_at) VALUES (?, 'fbb', 'ok', ?, ?, ?)",
+            ("https://example.test/legacy", '{"not":"a list"}', "[broken", stamp),
+        )
+        conn.commit()
+        assert [row["url"] for row in db.skipped_posts(conn)] == [ref.url]
+        assert [row["url"] for row in db.parsed_posts(conn)] == ["https://example.test/legacy"]
+        assert db.parsed_post(conn, ref.url) is None
+        assert db.error_count(conn) == 0
+        assert db.fetch_errors(conn) == []
+        assert db.structured_post_count(conn) == 0
+        assert db.structured_posts(conn) == []
+
+    pg = object()
+    with patch("sync_sqlite.db.upsert_not_post") as skipped, patch("sync_sqlite.db.upsert_post") as imported:
+        summary = sync_sqlite_to_postgres(path, pg)
+    assert summary["posts_synced"] == 2
+    skipped.assert_called_once_with(pg, "fbb", ref, stamp)
+    post = imported.call_args.args[1]
+    assert post.tags == []
+    assert post.image_urls == []
+
+
+def test_sync_command_records_failure_and_closes_the_connection(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(
+        "sys.argv", ["sync_sqlite", "--sqlite", str(tmp_path / "missing.db"),
+                     "--db-url", "postgresql://example.test/test", "--run-id", "queued-import"],
+    )
+    with patch("sync_sqlite.db.init_db") as connect:
+        pg = connect.return_value
+        cursor = pg.cursor.return_value.__enter__.return_value
+        assert sync_sqlite.main() == 1
+    connect.assert_called_once_with("postgresql://example.test/test")
+    running, failed = cursor.execute.call_args_list
+    assert "status = 'running'" in running.args[0]
+    assert running.args[1] == ("queued-import",)
+    assert "status = 'failed'" in failed.args[0]
+    assert "SQLite database not found" in failed.args[1][0]
+    assert failed.args[1][1] == "queued-import"
+    assert "SQLite import failed" in caplog.text
+    pg.close.assert_called_once()

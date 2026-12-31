@@ -14,6 +14,29 @@ describe("Public event discovery and media", () => {
     systemFixture().then((data) => { fixture = data; });
   });
 
+  it("loads the signed-in profile menu and opens My Events from the feed", () => {
+    cy.request({ url: "/api/profile/me", failOnStatusCode: false }).its("status").should("equal", 401);
+    signIn(fixture.student);
+    cy.intercept("GET", "/api/profile/me").as("profileSummary");
+    cy.visit("/events");
+    const menu = () => cy.get('button[aria-label="Account options"]:visible');
+    menu().click();
+    cy.wait("@profileSummary").then(({ response }) => {
+      expect(response?.headers["cache-control"]).to.include("private").and.to.include("no-store");
+      expect(response?.body.data).to.include({
+        id: fixture.student.id, fullName: fixture.student.name, email: fixture.student.email, role: "student",
+      });
+    });
+    cy.contains(fixture.student.email).should("be.visible");
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    menu().should("have.attr", "aria-expanded", "false");
+    menu().should("be.focused");
+    menu().click();
+    cy.contains("a", /^My Events$/).click();
+    cy.location("pathname").should("equal", "/profile");
+    cy.location("search").should("include", "tab=my-events");
+  });
+
   it("UC01-UI05 renders the category fallback for a missing card banner", () => {
     cy.visit(`/events?q=${encodeURIComponent(fixture.key)}`);
     card().should("contain.text", fixture.tag.name).find("img").should("not.exist");

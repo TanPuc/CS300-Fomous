@@ -4,7 +4,7 @@ describe("Admin tag taxonomy management (UC13)", () => {
   let fixture: SystemFixture;
 
   beforeEach(() => {
-    systemFixture().then((data) => {
+    systemFixture({ tagNamePrefix: "AA Test Taxonomy" }).then((data) => {
       fixture = data;
     });
   });
@@ -75,6 +75,41 @@ describe("Admin tag taxonomy management (UC13)", () => {
     cy.contains("tr", fixture.tag.name).should("contain.text", "Inactive");
     cy.request("/api/events/filters").its("body.data.tags").should((items) => {
       expect(items.some((item: { id: string }) => item.id === fixture.tag.id)).to.equal(false);
+    });
+  });
+
+  it("recovers the taxonomy list, corrects an invalid color, and permanently deletes an unused tag", () => {
+    const name = `Disposable taxonomy ${fixture.key}`;
+    signIn(fixture.admin);
+    cy.request("POST", "/api/admin/tags", { name }).its("body.data.id").then((id) => {
+      cy.intercept({ method: "GET", pathname: "/api/admin/tags", times: 1 }, {
+        statusCode: 503, body: { error: { message: "Taxonomy temporarily unavailable" } },
+      }).as("failedTaxonomy");
+      cy.visit("/admin?tab=tags");
+      cy.wait("@failedTaxonomy");
+      cy.contains("Taxonomy temporarily unavailable").should("be.visible");
+      action(/^Retry$/).click();
+      cy.get(`button[aria-label="Rename ${name}"]:visible`).click();
+      cy.get("#rename-tag-color").clear().type("invalid");
+      cy.intercept("PATCH", `/api/admin/tags/${id}`).as("editTag");
+      cy.get('dialog[open]').within(() => action(/^Rename$/).click());
+      cy.wait("@editTag").its("response.statusCode").should("equal", 400);
+      cy.get('dialog[open]').find('[role="alert"]').should("be.visible");
+      cy.get('dialog[open]').within(() => {
+        cy.get('button[aria-label="Select color #DC2626"]').click();
+        cy.get("#rename-tag-description").type("Temporary entry for the taxonomy review.");
+        action(/^Rename$/).click();
+      });
+      cy.wait("@editTag").its("response.body.data").should("include", {
+        color: "#DC2626", description: "Temporary entry for the taxonomy review.",
+      });
+      cy.get(`button[aria-label="Delete ${name}"]:visible`).click();
+      cy.get('dialog[open]').should("contain.text", "This unused tag will be permanently deleted.");
+      cy.intercept("DELETE", `/api/admin/tags/${id}`).as("removeUnusedTag");
+      action("Confirm delete").click();
+      cy.wait("@removeUnusedTag").its("response.body.data.action").should("equal", "deleted");
+      cy.reload();
+      cy.contains("tr", name).should("not.exist");
     });
   });
 

@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   softDeleteEvent: vi.fn(),
   updateCalendarEventLink: vi.fn(),
   updateEvent: vi.fn(),
+  updateEventResource: vi.fn(),
   updateEventWithVersion: vi.fn(),
   getValidGoogleAccessToken: vi.fn(),
   patchGoogleCalendarEvent: vi.fn(),
@@ -115,6 +116,7 @@ vi.mock("@/database", async () => {
     softDeleteEvent: mocks.softDeleteEvent,
     updateCalendarEventLink: mocks.updateCalendarEventLink,
     updateEvent: mocks.updateEvent,
+    updateEventResource: mocks.updateEventResource,
     updateEventWithVersion: mocks.updateEventWithVersion,
   };
 });
@@ -809,7 +811,146 @@ describe("UC 3.6.5 & UC16 — Delete / Cancel Event & Admin Removal Reason + Not
   });
 });
 
+describe("Managed event directory", () => {
+  it("scopes organizer event queries to assigned clubs and includes registration totals", async () => {
+    mocks.listClubMemberships.mockResolvedValue({ items: [{ clubId: CLUB_ID }] });
+    mocks.listEvents.mockResolvedValue({ items: [makeEvent({ publicationStatus: "published" })], total: 25, page: 2, limit: 12, totalPages: 3 });
+    mocks.countActiveRegistrationsByEventIds.mockResolvedValue(new Map([[EVENT_ID, 4]]));
+    mocks.countSyncedCalendarLinksByEventIds.mockResolvedValue(new Map([[EVENT_ID, 2]]));
+    const result = await EventManagementService.listManagedEvents(organizerActor, {
+      scope: "organizer", search: "  research  ", status: "published", lifecycle: "upcoming", page: 2,
+    });
+    expect(result.meta).toEqual({ total: 25, page: 2, limit: 12, totalPages: 3 });
+    expect(result.data[0]).toMatchObject({ registeredCount: 4, syncedCalendarCount: 2, canHardDelete: false });
+    expect(result.clubs[0]).toMatchObject({ id: CLUB_ID, status: "verified" });
+    expect(result.tags.map((item) => item.slug)).toContain(workshopTag.slug);
+    expect(mocks.listEvents).toHaveBeenCalledWith(expect.objectContaining({
+      clubIds: [CLUB_ID], search: "research", publicationStatus: "published", lifecycle: "upcoming",
+    }));
+    expect(mocks.listEventAuditLogs).toHaveBeenCalledWith(expect.objectContaining({
+      clubIds: [CLUB_ID], actorRole: "platform_admin", actions: ["cancelled", "soft_deleted", "hard_deleted"],
+    }));
+  });
+
+  it("rejects an organizer's attempt to list another club, while administrators can select it", async () => {
+    mocks.listClubMemberships.mockResolvedValue({ items: [{ clubId: CLUB_ID }] });
+    mocks.listClubs.mockResolvedValue({ items: [makeClub()] });
+    mocks.listEvents.mockResolvedValue({ items: [], total: 0, page: 1, limit: 12, totalPages: 0 });
+    await expect(EventManagementService.listManagedEvents(organizerActor, {
+      scope: "organizer", clubId: "other-club",
+    })).rejects.toThrow("You do not have access to events for that club.");
+    expect(mocks.listEvents).not.toHaveBeenCalled();
+    await expect(EventManagementService.listManagedEvents(adminActor, {
+      scope: "admin", clubId: "other-club",
+    })).resolves.toMatchObject({ data: [], adminNotices: [] });
+    expect(mocks.listEvents).toHaveBeenCalledWith(expect.objectContaining({ clubId: "other-club", clubIds: undefined }));
+  });
+
+  it("returns event details with public resource fields and editor names", async () => {
+    const resource = { id: RESOURCE_ID, resourceType: "link", url: "https://example.test/notes", title: "Notes", description: null, sortOrder: 0 };
+    mocks.findEventById.mockResolvedValue(makeEvent({ createdBy: ORG_USER_ID, updatedBy: ADMIN_USER_ID }));
+    mocks.listEventResources.mockResolvedValue({ items: [{ ...resource, addedBy: ADMIN_USER_ID }] });
+    const details = await EventManagementService.getManagedEventById(organizerActor, EVENT_ID);
+    expect(details).toMatchObject({
+      id: EVENT_ID, createdByName: organizerActor.fullName, updatedByName: adminActor.fullName,
+      resources: [resource], auditLogs: [],
+    });
+    expect(details.resources[0]).not.toHaveProperty("addedBy");
+    expect(mocks.listEventResources).toHaveBeenCalledWith({ eventId: EVENT_ID, limit: 100, sortBy: "sortOrder", sortOrder: "asc" });
+  });
+
+  it("returns filtered roster pagination and serializable registration timestamps", async () => {
+    mocks.findEventById.mockResolvedValue(makeEvent());
+    const entry = {
+      registrationId: "registration-1", userId: "student-1", fullName: "Alex Student",
+      email: "student@example.test", studentId: "100001", faculty: "Computing", registeredAt: futureDeadline,
+      calendarSyncStatus: "synced",
+    };
+    const args = { search: "Alex", page: 3, limit: 5 };
+    mocks.listEventRegistrants.mockResolvedValue({ items: [entry], total: 11, page: 3, limit: 5, totalPages: 3 });
+    await expect(EventManagementService.listManagedEventRegistrants(organizerActor, EVENT_ID, args)).resolves.toEqual({
+      data: [{ ...entry, registeredAt: futureDeadline.toISOString() }],
+      meta: { total: 11, page: 3, limit: 5, totalPages: 3 },
+    });
+    expect(mocks.listEventRegistrants).toHaveBeenCalledWith(EVENT_ID, args);
+  });
+});
+
 describe("Event resources & registrant CSV export", () => {
+  const editable: EventResource = {
+    id: RESOURCE_ID, eventId: EVENT_ID, resourceType: "link", title: "Workshop notes",
+    url: "https://example.test/notes", description: "Original description", sortOrder: 2,
+    addedBy: ORG_USER_ID, createdAt: pastStart, updatedAt: pastStart,
+  };
+
+  it("attaches an uploaded file, appends the resource after existing entries, and audits the upload", async () => {
+    const event = makeEvent({ publicationStatus: "published" });
+    const uploaded = { ...editable, id: "existing-notes", resourceType: "slides" as const,
+      url: `/api/media/${MEDIA_SLIDE_ID}`, sortOrder: 1 };
+    mocks.findEventById.mockResolvedValue(event);
+    mocks.listEventResources.mockResolvedValueOnce({ items: [editable] }).mockResolvedValueOnce({ items: [editable, uploaded] });
+    mocks.createEventResource.mockResolvedValue(uploaded);
+    const attached = await EventManagementService.addManagedEventResource(organizerActor, EVENT_ID, uploaded);
+    expect(mocks.attachMediaAssetsToEvent).toHaveBeenCalledWith([MEDIA_SLIDE_ID], EVENT_ID, ORG_USER_ID);
+    expect(mocks.createEventResource).toHaveBeenCalledWith(expect.objectContaining({
+      eventId: EVENT_ID, title: uploaded.title, sortOrder: 1, addedBy: ORG_USER_ID,
+    }));
+    expect(mocks.createEventAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      action: "resources_updated", metadata: { addedResourceId: uploaded.id, title: uploaded.title },
+    }));
+    expect(attached).toMatchObject({ id: uploaded.id, url: uploaded.url, sortOrder: 1 });
+    expect(await EventManagementService.listEventResourcesForManager(organizerActor, EVENT_ID))
+      .toMatchObject([{ id: editable.id }, attached]);
+    expect(mocks.listEventResources).toHaveBeenLastCalledWith({ eventId: EVENT_ID, limit: 100, sortBy: "sortOrder", sortOrder: "asc" });
+  });
+
+  it("rejects resource updates when the assigned organizer no longer has access", async () => {
+    mocks.findEventById.mockResolvedValue(makeEvent());
+    mocks.findClubMembership.mockResolvedValue(null);
+    await expect(EventManagementService.listEventResourcesForManager(organizerActor, EVENT_ID)).rejects.toBeInstanceOf(EventPermissionError);
+    await expect(EventManagementService.addManagedEventResource(organizerActor, EVENT_ID, editable)).rejects.toBeInstanceOf(EventPermissionError);
+    expect(mocks.listEventResources).not.toHaveBeenCalled();
+    expect(mocks.createEventResource).not.toHaveBeenCalled();
+  });
+
+  it("updates a resource without reordering it and records the audit log", async () => {
+    mocks.findEventById.mockResolvedValue(makeEvent({ publicationStatus: "published" }));
+    mocks.findEventResourceById.mockResolvedValue(editable);
+    mocks.listEventResources.mockResolvedValue({ items: [editable] });
+    mocks.updateEventResource.mockResolvedValue({ ...editable, title: "Updated notes", description: null });
+
+    await expect(EventManagementService.updateManagedEventResource(organizerActor, EVENT_ID, RESOURCE_ID, {
+      title: "  Updated notes  ", description: null,
+    })).resolves.toEqual({
+      id: RESOURCE_ID, resourceType: "link", title: "Updated notes", url: editable.url,
+      description: null, sortOrder: 2,
+    });
+    expect(mocks.updateEventResource).toHaveBeenCalledWith(RESOURCE_ID, {
+      resourceType: "link", title: "Updated notes", url: editable.url, description: null,
+    });
+    expect(mocks.updateEvent).toHaveBeenCalledWith(EVENT_ID, { updatedBy: ORG_USER_ID });
+    expect(mocks.createEventAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      eventId: EVENT_ID, actorId: ORG_USER_ID, action: "resources_updated",
+      metadata: { updatedResourceId: RESOURCE_ID, title: "Updated notes" },
+    }));
+  });
+
+  it.each([
+    { label: "missing resource", resource: null, patch: {}, message: "Resource not found." },
+    { label: "another event's resource", resource: { ...editable, eventId: "other-event" }, patch: {}, message: "Resource not found." },
+    { label: "an invalid URL", resource: editable, patch: { url: "http://example.test/notes" }, message: "Please fix the resource details." },
+    { label: "a duplicate URL", resource: editable, patch: { url: "https://example.test/existing" }, message: "This resource has already been added." },
+  ])("rejects $label without saving a change", async ({ resource, patch, message }) => {
+    mocks.findEventById.mockResolvedValue(makeEvent());
+    mocks.findEventResourceById.mockResolvedValue(resource);
+    mocks.listEventResources.mockResolvedValue({
+      items: [editable, { ...editable, id: "existing", url: "https://example.test/existing" }],
+    });
+    await expect(EventManagementService.updateManagedEventResource(organizerActor, EVENT_ID, RESOURCE_ID, patch)).rejects.toThrow(message);
+    expect(mocks.updateEventResource).not.toHaveBeenCalled();
+    expect(mocks.createEventAuditLog).not.toHaveBeenCalled();
+  });
+
   it("prevents duplicate resources, removes internal media assets, and escapes CSV formula cells", async () => {
     const ev = makeEvent({ publicationStatus: "published" });
     mocks.findEventById.mockResolvedValue(ev);

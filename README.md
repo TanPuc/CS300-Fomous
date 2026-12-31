@@ -22,19 +22,20 @@ types. This is shared between frontend and backend.
 
 The team uses GPT-6.2 Sol and Gemini Neon to generate unit tests after implementing each feature, as part of the corresponding pull request or Jira task. Vitest covers TypeScript services, API route handlers, validation, and utilities. pytest covers the Python feed pipeline, including retrieval, extraction, and synchronization.
 
-Run the TypeScript unit suite from the repository root after installing the project dependencies with `pnpm install`.
+From the repository root, install the Node.js and Python test dependencies. If you use a Python virtual environment, activate it before installing dependencies and running the tests.
 
 ```sh
-pnpm test:unit
+pnpm install
+python -m pip install -r pipeline/requirements.txt -r pipeline/requirements-dev.txt
 ```
 
-Run the Python pipeline suite from the repository root with Python available.
+Run both the TypeScript and Python unit suites from the repository root with one command.
 
 ```sh
-cd pipeline
-python -m pip install -r requirements.txt -r requirements-dev.txt
-python -m pytest
+pnpm test:unit:all
 ```
+
+To run a single suite, use `pnpm test:unit` from the repository root or `python -m pytest` from `pipeline/`.
 
 [GitHub Actions](.github/workflows/node.js.yml) automatically runs both suites and records their results in the job logs on pushes and pull requests targeting `main` or `dev`. Test generation currently happens during feature work. There is no unattended workflow that generates tests, runs them, and reports their results end to end.
 
@@ -53,3 +54,18 @@ pnpm test:e2e:pipeline
 ```
 
 See [docs/pa5-c2-system-test-matrix.md](docs/pa5-c2-system-test-matrix.md) and [tests/cypress/system-coverage.md](tests/cypress/system-coverage.md) for the full feature inventory, scenario-to-feature matrix, coverage calculation, and verified results.
+
+## Code coverage (PA5 C.3)
+
+With the unit test dependencies installed and your Python environment active, run these commands from the repository root. System coverage also needs Docker and the Cypress binary.
+
+```sh
+pnpm coverage:unit
+pnpm coverage:system
+```
+
+Each command writes a fresh `summary.json` and language-specific JSON and HTML reports under `coverage/unit/` or `coverage/system/`. The summary records whether the test run completed and whether statement coverage reached 80%. The system command uses an instrumented Webpack build and runs the Cypress matrix and the pipeline system suite. See the [PA5 C.3 report](docs/pa5-c3-code-coverage.md) for the measured results and gaps.
+
+## Automated testing report (PA5 C.4)
+
+The [consolidated automated testing report](docs/pa5-c4-automated-testing-report.md) includes the runners and components, individual test results and scripts, the system scenario-to-feature mapping, and the exported coverage summaries.

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/lib/current-user", () => ({
@@ -30,7 +30,7 @@ import { requireCurrentDbUser } from "@/lib/current-user";
 import { findEventById, findEventBySlug } from "@/database/repositories/events";
 import { upsertEventRegistration, cancelEventRegistration } from "@/database/repositories/event-registrations";
 import { findCalendarConnectionCredentialsByUserAndProvider } from "@/database/repositories/calendar-connections";
-import { findCalendarEventLink, createCalendarEventLink } from "@/database/repositories/calendar-event-links";
+import { findCalendarEventLink, createCalendarEventLink, updateCalendarEventLink } from "@/database/repositories/calendar-event-links";
 import { createGoogleCalendarEvent, getValidGoogleAccessToken } from "@/lib/google-calendar";
 
 const dbUser = { id: "user-1", email: "u@test.com" };
@@ -48,10 +48,66 @@ const dbEvent = {
 
 describe("/api/events/register", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     vi.mocked(requireCurrentDbUser).mockResolvedValue(dbUser as never);
     vi.mocked(upsertEventRegistration).mockResolvedValue({} as never);
     vi.mocked(cancelEventRegistration).mockResolvedValue({} as never);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const registration = (body: object) => POST(new NextRequest("http://localhost/api/events/register", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "content-type": "application/json" },
+  }));
+
+  it("creates a provider entry with the requested reminder and stores the returned identifier", async () => {
+    vi.mocked(findEventById).mockResolvedValue({ ...dbEvent, locationName: null, locationAddress: "Campus North" } as never);
+    vi.mocked(findCalendarConnectionCredentialsByUserAndProvider).mockResolvedValue({ id: "connection-1" } as never);
+    vi.mocked(findCalendarEventLink).mockResolvedValue(null);
+    vi.mocked(getValidGoogleAccessToken).mockResolvedValue("access-token");
+    vi.mocked(createGoogleCalendarEvent).mockResolvedValue({ id: "provider-1", htmlLink: "https://calendar.google.com/event?eid=provider-1" });
+    const result = await registration({ eventId: dbEvent.id, syncCalendar: true, reminder: "both" });
+    expect(await result.json()).toEqual({
+      registered: true, syncStatus: "SYNCED", calendarEventUrl: "https://calendar.google.com/event?eid=provider-1",
+    });
+    expect(createGoogleCalendarEvent).toHaveBeenCalledWith(expect.objectContaining({
+      accessToken: "access-token", reminder: "both", location: "Campus North",
+      startIso: dbEvent.startAt.toISOString(), endIso: dbEvent.endAt.toISOString(),
+    }));
+    expect(createCalendarEventLink).toHaveBeenCalledWith(expect.objectContaining({
+      eventId: dbEvent.id, connectionId: "connection-1", providerEventId: "provider-1", syncStatus: "synced",
+    }));
+  });
+
+  it("retains the local registration and updates an existing failed link on retry", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(findEventById).mockResolvedValue(dbEvent as never);
+    vi.mocked(findCalendarConnectionCredentialsByUserAndProvider).mockResolvedValue({ id: "connection-1" } as never);
+    vi.mocked(findCalendarEventLink).mockResolvedValue({ id: "link-1", syncStatus: "failed" } as never);
+    vi.mocked(getValidGoogleAccessToken).mockResolvedValue("access-token");
+    vi.mocked(createGoogleCalendarEvent).mockRejectedValueOnce(new Error("Calendar unavailable"))
+      .mockResolvedValueOnce({ id: "provider-1", htmlLink: "https://calendar.google.com/event?eid=provider-1" });
+    const body = { eventId: dbEvent.id, syncCalendar: true };
+    expect(await (await registration(body)).json()).toEqual({ registered: true, syncStatus: "FAILED" });
+    expect(upsertEventRegistration).toHaveBeenCalledWith(dbUser.id, dbEvent.id);
+    expect(updateCalendarEventLink).toHaveBeenCalledWith("link-1", { syncStatus: "failed", lastError: "Calendar unavailable" });
+    expect(await (await registration(body)).json()).toMatchObject({ syncStatus: "SYNCED" });
+    expect(updateCalendarEventLink).toHaveBeenLastCalledWith("link-1", expect.objectContaining({
+      syncStatus: "synced", providerEventId: "provider-1", lastError: null,
+    }));
+    expect(createCalendarEventLink).not.toHaveBeenCalled();
+  });
+
+  it("returns validation failures for missing or unknown events without changing registrations", async () => {
+    vi.mocked(findEventBySlug).mockResolvedValue(null);
+    expect((await registration({})).status).toBe(400);
+    expect((await registration({ eventId: "missing" })).status).toBe(404);
+    expect(upsertEventRegistration).not.toHaveBeenCalled();
+    const cancel = (event = "") => DELETE(new NextRequest(`http://localhost/api/events/register?eventId=${event}`, { method: "DELETE" }));
+    expect((await cancel()).status).toBe(400);
+    expect((await cancel("missing")).status).toBe(404);
+    expect(cancelEventRegistration).not.toHaveBeenCalled();
   });
 
   it("POST returns 401 when unauthenticated", async () => {
