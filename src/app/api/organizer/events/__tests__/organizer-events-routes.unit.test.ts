@@ -11,6 +11,9 @@ import {
 import { POST as cancelEventRoute } from "@/app/api/organizer/events/[id]/cancel/route";
 import { POST as publishEventRoute } from "@/app/api/organizer/events/[id]/publish/route";
 import { GET as registrantsRoute } from "@/app/api/organizer/events/[id]/registrants/route";
+import { GET as listResources, POST as addResource } from "@/app/api/organizer/events/[id]/resources/route";
+import { PATCH as editResource, DELETE as removeResource } from "@/app/api/organizer/events/[id]/resources/[resourceId]/route";
+import { EventPermissionError, EventValidationError } from "@/server/event/eventManagementService";
 import {
   DELETE as adminDeleteEventRoute,
   PATCH as adminPatchEventRoute,
@@ -26,6 +29,10 @@ const mocks = vi.hoisted(() => ({
   cancelManagedEvent: vi.fn(),
   listManagedEventRegistrants: vi.fn(),
   exportManagedEventRegistrantsCsv: vi.fn(),
+  listEventResourcesForManager: vi.fn(),
+  addManagedEventResource: vi.fn(),
+  updateManagedEventResource: vi.fn(),
+  removeManagedEventResource: vi.fn(),
 }));
 
 vi.mock("@/lib/current-user", () => ({
@@ -47,6 +54,10 @@ vi.mock("@/server/event/eventManagementService", async (importOriginal) => {
       cancelManagedEvent: mocks.cancelManagedEvent,
       listManagedEventRegistrants: mocks.listManagedEventRegistrants,
       exportManagedEventRegistrantsCsv: mocks.exportManagedEventRegistrantsCsv,
+      listEventResourcesForManager: mocks.listEventResourcesForManager,
+      addManagedEventResource: mocks.addManagedEventResource,
+      updateManagedEventResource: mocks.updateManagedEventResource,
+      removeManagedEventResource: mocks.removeManagedEventResource,
     },
   };
 });
@@ -88,6 +99,58 @@ function asAdmin() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.getAuthContext.mockResolvedValue({ status: "guest", role: "guest" });
+});
+
+describe("Organizer resource routes", () => {
+  const resourceId = "16fb9643-9c1d-4a76-ba05-91a2f3c67ad9";
+  const context = (id = eventId, resource = resourceId) => ({ params: Promise.resolve({ id, resourceId: resource }) });
+  const url = `http://localhost/api/organizer/events/${eventId}/resources`;
+  const resource = { id: resourceId, title: "Lecture notes", resourceType: "link", url: "https://example.test/notes" };
+  const updated = { ...resource, title: "Updated notes", description: null };
+  const request = (method: string, body?: string) => new NextRequest(url, { method, body });
+
+  it("lists, creates, updates, and deletes resources through the organizer routes", async () => {
+    asOrganizer();
+    mocks.listEventResourcesForManager.mockResolvedValue([resource]);
+    mocks.addManagedEventResource.mockResolvedValue(resource);
+    mocks.updateManagedEventResource.mockResolvedValue(updated);
+    const get = await listResources(request("GET"), context());
+    const post = await addResource(request("POST", JSON.stringify(resource)), context());
+    const patch = await editResource(request("PATCH", JSON.stringify({ title: updated.title, description: null })), context());
+    const remove = await removeResource(request("DELETE"), context());
+    expect(get.headers.get("cache-control")).toBe("private, no-store");
+    expect(await get.json()).toEqual({ data: [resource] });
+    expect(post.status).toBe(201);
+    expect(await post.json()).toEqual({ data: resource });
+    expect(await patch.json()).toEqual({ data: updated });
+    expect(await remove.json()).toEqual({ data: { id: resourceId, deleted: true } });
+    expect(mocks.updateManagedEventResource).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "org-1" }), eventId, resourceId, { title: updated.title, description: null },
+    );
+  });
+
+  it.each([
+    { method: "GET", handler: listResources },
+    { method: "POST", handler: addResource },
+    { method: "PATCH", handler: editResource },
+    { method: "DELETE", handler: removeResource },
+  ])("requires an organizer and a valid event identifier for $method", async ({ method, handler }) => {
+    expect((await handler(request(method), context())).status).toBe(401);
+    asOrganizer();
+    expect((await handler(request(method), context("invalid"))).status).toBe(400);
+  });
+
+  it("reports invalid JSON, duplicate resources and organizer access failures", async () => {
+    asOrganizer();
+    expect(await (await addResource(request("POST", "bad JSON"), context())).json()).toMatchObject({ error: { code: "INVALID_JSON" } });
+    expect(await (await editResource(request("PATCH", "bad JSON"), context())).json()).toMatchObject({ error: { code: "INVALID_JSON" } });
+    mocks.updateManagedEventResource.mockRejectedValue(new EventValidationError("Duplicate resource", { url: "Already added." }));
+    const duplicate = await editResource(request("PATCH", JSON.stringify({ url: resource.url })), context());
+    expect(duplicate.status).toBe(400);
+    expect(await duplicate.json()).toMatchObject({ error: { message: "Duplicate resource", fieldErrors: { url: "Already added." } } });
+    mocks.removeManagedEventResource.mockRejectedValue(new EventPermissionError());
+    expect((await removeResource(request("DELETE"), context())).status).toBe(403);
+  });
 });
 
 describe("Organizer & Admin Event API authorization and flows", () => {

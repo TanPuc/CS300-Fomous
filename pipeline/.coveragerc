@@ -1,0 +1,13 @@
+[run]
+branch = True
+parallel = True
+source = .
+omit =
+    tests/*
+    */.venv/*
+
+[report]
+include_namespace_packages = True
+
+[json]
+pretty_print = True

@@ -16,6 +16,30 @@ describe("Registration and Calendar handoffs", () => {
     });
   });
 
+  it("preserves cancelled and removed registrations in My Events with the correct status", () => {
+    systemFixture().then((fixture) => {
+      signIn(fixture.student);
+      cy.request("POST", "/api/events/register", { eventId: fixture.upcoming.id });
+      cy.request("POST", "/api/events/register", { eventId: fixture.unscheduled.id });
+      signIn(fixture.admin);
+      cy.request("PATCH", `/api/admin/events/${fixture.upcoming.id}`, { action: "cancel", reason: "Venue closure" });
+      cy.request("DELETE", `/api/admin/events/${fixture.unscheduled.id}`, { reason: "Superseded announcement" });
+      signIn(fixture.student);
+      cy.visit("/profile?tab=my-events");
+      cy.contains("article", fixture.upcoming.title).should("contain.text", "Cancelled");
+      cy.contains("article", fixture.unscheduled.title).should("contain.text", "Unavailable");
+      cy.contains("article", fixture.unscheduled.title).within(() => {
+        cy.contains("button", /Add to Google Calendar|Retry sync/).should("not.exist");
+      });
+      cy.contains("article", fixture.upcoming.title).within(() => action(/^Unregister$/).click());
+      cy.get("dialog").within(() => action(/^Unregister$/).click());
+      cy.contains("article", fixture.upcoming.title).should("not.exist");
+      cy.reload();
+      cy.contains("article", fixture.upcoming.title).should("not.exist");
+      cy.contains("article", fixture.unscheduled.title).should("contain.text", "Unavailable");
+    });
+  });
+
   it("UC09-UI06 prompts a guest without submitting registration or sync", () => {
     systemFixture().then((fixture) => {
       const registration = cy.stub();
@@ -49,6 +73,76 @@ describe("Registration and Calendar handoffs", () => {
         expect(url.searchParams.get("eventId")).to.equal(fixture.upcoming.id);
         expect(url.searchParams.get("returnTo")).to.equal(eventPath(fixture.upcoming));
       });
+    });
+  });
+
+  it("connects Calendar, refreshes credentials, deduplicates sync, and propagates venue changes and cancellation", () => {
+    systemFixture().then((fixture) => {
+      signIn(fixture.student);
+      const path = eventPath(fixture.upcoming);
+      const query = new URLSearchParams({ eventId: fixture.upcoming.id, returnTo: path });
+      cy.request({ url: `/api/auth/google-calendar/connect?${query}`, followRedirect: false }).then(({ status, headers }) => {
+        expect(status).to.equal(307);
+        const destination = new URL(headers.location as string);
+        expect(destination.origin).to.equal("https://accounts.google.com");
+        expect(destination.searchParams.get("client_id")).to.equal("fomous-system-client");
+        const callback = new URLSearchParams({
+          state: destination.searchParams.get("state")!,
+          code: `system-code-${fixture.key}`,
+        });
+        cy.visit(`/api/auth/google-calendar/callback?${callback}`);
+      });
+      cy.location("pathname").should("eq", path);
+      cy.contains("h2", /add to Google Calendar/i).should("be.visible");
+      cy.contains("label", "1 day before").click();
+      cy.intercept("POST", "/api/events/register").as("syncProvider");
+      action(/^Add to calendar$/).click();
+      cy.wait("@syncProvider").then(({ request, response }) => {
+        expect(request.body.reminder).to.equal("1_day");
+        expect(response?.body).to.include({ registered: true, syncStatus: "SYNCED" });
+        const link = new URL(response?.body.calendarEventUrl);
+        const eventId = link.searchParams.get("eid");
+        expect(eventId).to.match(/^fixture-[a-f0-9-]+$/);
+        cy.contains("a", "Open in Google Calendar").should("have.attr", "href", link.href);
+        cy.request("POST", "/api/events/register", { eventId: fixture.upcoming.id, syncCalendar: true })
+          .its("body").should("include", {
+            syncStatus: "SYNCED", calendarEventUrl: `https://calendar.google.com/calendar/r/eventedit/${eventId}`,
+          });
+        const providerEvent = `${Cypress.expose("googleFixtureOrigin")}/calendar/v3/calendars/primary/events/${eventId}`;
+        const providerRequest = { url: providerEvent, headers: { Authorization: `Bearer system-code-${fixture.key}` } };
+        cy.request(providerRequest).its("body.reminders.overrides").should("deep.equal", [{ method: "popup", minutes: 1440 }]);
+
+        signIn(fixture.organizer);
+        const venue = `Updated Calendar venue ${fixture.key}`;
+        const managedEvent = `/api/organizer/events/${fixture.upcoming.id}`;
+        cy.request("PATCH", managedEvent, {
+          title: fixture.upcoming.title, description: "Hands-on system workshop.", clubId: fixture.club.id,
+          startAt: fixture.startAt, endAt: fixture.endAt, tagIds: [fixture.tag.id], locationName: venue,
+        }).its("body.sideEffects.affectedCalendarLinks").should("equal", 1);
+        cy.request(providerRequest).its("body.location").should("equal", venue);
+        cy.request("POST", `${managedEvent}/cancel`, { reason: "The room is unavailable." })
+          .its("body.data.publicationStatus").should("equal", "cancelled");
+        cy.request({ ...providerRequest, failOnStatusCode: false }).its("status").should("equal", 404);
+      });
+      cy.location("search").should("not.include", "calendarLinked");
+    });
+  });
+
+  it("keeps an event registration when the Calendar provider rejects the token", () => {
+    systemFixture({ linkedCalendar: true }).then((fixture) => {
+      signIn(fixture.student);
+      cy.visit(eventPath(fixture.upcoming));
+      action(/^Register$/).click();
+      action(/^Register & add to Google Calendar$/).click();
+      cy.intercept("POST", "/api/events/register").as("providerRejected");
+      action(/^Add to calendar$/).click();
+      cy.wait("@providerRejected").its("response.body").should("deep.equal", { registered: true, syncStatus: "FAILED" });
+      cy.contains("h2", "Calendar sync failed").should("be.visible");
+      action(/^Continue without calendar$/).click();
+      cy.contains("a", "View My Events").click();
+      cy.contains(fixture.upcoming.title).should("be.visible");
+      cy.contains("Sync failed").should("be.visible");
+      action(/^Retry sync$/).should("be.enabled");
     });
   });
 

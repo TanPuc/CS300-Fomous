@@ -6,6 +6,9 @@ vi.mock("server-only", () => ({}));
 
 const mocks = vi.hoisted(() => ({
   findFeedExtractedEventById: vi.fn(),
+  countPendingFeedEvents: vi.fn(),
+  countFeedReviewBuckets: vi.fn(),
+  listFeedExtractedEventsWithPosts: vi.fn(),
   updateFeedExtractedEvent: vi.fn(),
   listClubs: vi.fn(),
   listTags: vi.fn(),
@@ -75,9 +78,9 @@ vi.mock("@/database", async () => {
   const schema = await import("@/database/schema");
   return {
     ...schema,
-    countPendingFeedEvents: vi.fn(),
-    countFeedReviewBuckets: vi.fn(),
-    listFeedExtractedEventsWithPosts: vi.fn(),
+    countPendingFeedEvents: mocks.countPendingFeedEvents,
+    countFeedReviewBuckets: mocks.countFeedReviewBuckets,
+    listFeedExtractedEventsWithPosts: mocks.listFeedExtractedEventsWithPosts,
     findFeedExtractedEventById: mocks.findFeedExtractedEventById,
     updateFeedExtractedEvent: mocks.updateFeedExtractedEvent,
     listClubs: mocks.listClubs,
@@ -182,6 +185,54 @@ beforeEach(() => {
 });
 
 describe("FeedReviewService", () => {
+  it("preserves queue filters, review bucket totals, and source context", async () => {
+    const extracted = makeExtracted({ title: "AI Seminar", endAt: null });
+    const post = makePost();
+    const counts = { pending: 9, needsAttention: 3, approved: 2, rejected: 1, nonEvents: 5 };
+    mocks.listFeedExtractedEventsWithPosts.mockResolvedValue({ items: [{ extracted, post }], total: 3, page: 1, limit: 2, totalPages: 2 });
+    mocks.countFeedReviewBuckets.mockResolvedValue(counts);
+    mocks.countPendingFeedEvents.mockResolvedValue(9);
+    const filters = { status: "needs_attention", sourceSite: "fbb", search: "seminar", sort: "oldest", page: 1, limit: 2 } as const;
+    const queue = await FeedReviewService.listQueue(filters);
+    expect(queue).toMatchObject({
+      counts, meta: { total: 3, page: 1, limit: 2, totalPages: 2 },
+      data: [{ id: extracted.id, title: "AI Seminar", sourceSite: "fbb", postUrl: post.url, endAt: null }],
+    });
+    expect(mocks.listFeedExtractedEventsWithPosts).toHaveBeenCalledWith(filters);
+    expect(mocks.countFeedReviewBuckets).toHaveBeenCalledWith("fbb");
+    await expect(FeedReviewService.getPendingCount()).resolves.toBe(9);
+  });
+
+  it("normalizes staged edits and keeps cleared optional fields distinct from omitted fields", async () => {
+    const extracted = makeExtracted();
+    mocks.findFeedExtractedEventById.mockResolvedValue({ extracted, post: makePost() });
+    await FeedReviewService.saveEdits(extracted.id, adminUser, {
+      eventType: " workshop ", description: " Hands-on workshop ", bannerUrl: " https://example.test/banner.png ",
+      startAt: "2099-01-02T03:00:00Z", endAt: "2099-01-02T05:00:00Z", registrationDeadline: null,
+      locationName: " New lab ", locationAddress: " North Campus ", meetingUrl: " https://example.test/join ",
+      registrationUrl: " https://example.test/register ", clubId: null, tagIds: [" tag-1 ", "tag-1", ""],
+      capacity: 32, drlCategory: "3.1", drlPoints: 2,
+    });
+    expect(mocks.updateFeedExtractedEvent).toHaveBeenCalledWith(extracted.id, {
+      editedBy: adminUser.id, editedAt: expect.any(Date), eventType: "workshop", description: "Hands-on workshop",
+      bannerUrl: "https://example.test/banner.png", startAt: new Date("2099-01-02T03:00:00Z"), endAt: new Date("2099-01-02T05:00:00Z"),
+      registrationDeadline: null, locationName: "New lab", locationAddress: "North Campus", meetingUrl: "https://example.test/join",
+      registrationUrl: "https://example.test/register", clubId: null, tagIds: ["tag-1"], capacity: 32, drlCategory: "3.1", drlPoints: 2,
+    });
+    expect(mocks.findClubById).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid club or an oversized moderation note without updating the staged item", async () => {
+    const extracted = makeExtracted();
+    mocks.findFeedExtractedEventById.mockResolvedValue({ extracted, post: makePost() });
+    mocks.findClubById.mockResolvedValue({ status: "pending", deletedAt: null });
+    await expect(FeedReviewService.saveEdits(extracted.id, adminUser, { clubId: "pending-club" }))
+      .rejects.toThrow("Invalid club selected.");
+    await expect(FeedReviewService.rejectItem(extracted.id, adminUser, "a".repeat(501)))
+      .rejects.toThrow("Rejection note must be 500 characters or fewer.");
+    expect(mocks.updateFeedExtractedEvent).not.toHaveBeenCalled();
+  });
+
   it("returns possible duplicates with missing event schedules", async () => {
     mocks.findFeedExtractedEventById.mockResolvedValue({
       extracted: makeExtracted(),

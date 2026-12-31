@@ -18,7 +18,7 @@ const pythonCandidates = [
   "python3",
   "python",
 ];
-const python = pythonCandidates.find((candidate) =>
+const python = process.env.FOMOUS_PIPELINE_TEST_PYTHON || pythonCandidates.find((candidate) =>
   candidate.includes(path.sep) ? existsSync(candidate) : true,
 );
 if (!python) {
@@ -64,10 +64,12 @@ try {
     await pool.end();
   }
 
+  const collectCoverage = process.env.FOMOUS_PIPELINE_SYSTEM_COVERAGE === "1";
   const result = spawnSync(
     python,
-    ["-m", "pytest", "-v", "tests/pipeline-system/test_feed_system.py"],
+    ["-m", ...(collectCoverage ? ["coverage", "run", "-m"] : []), "pytest", "-v", path.resolve("tests/pipeline-system/test_feed_system.py")],
     {
+      cwd: collectCoverage ? "pipeline" : undefined,
       stdio: "inherit",
       windowsHide: true,
       env: {

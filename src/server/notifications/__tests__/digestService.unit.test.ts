@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   buildEventDigestEmail: vi.fn(),
   summarizeLocation: vi.fn(),
   dbSelect: vi.fn(),
+  dbUpdate: vi.fn(),
 }));
 
 vi.mock("@/database", () => ({
@@ -64,7 +65,7 @@ vi.mock("@/database", () => ({
 }));
 
 vi.mock("@/server/db", () => ({
-  db: { select: mocks.dbSelect },
+  db: { select: mocks.dbSelect, update: mocks.dbUpdate },
 }));
 
 vi.mock("../emailService", () => ({
@@ -78,11 +79,14 @@ vi.mock("../notificationService", () => ({
 
 import {
   buildDigestMessages,
+  buildUserDigestPreview,
+  getUserDigestPreferences,
   getDigestWindow,
   getIctDate,
   isWeeklyDigestDay,
   runEmailDigest,
   shouldReceiveDigest,
+  updateUserDigestPreferences,
   type DigestSubscriber,
   type EligibleDigestEvent,
 } from "../digestService";
@@ -113,7 +117,7 @@ function makeQuery(result: unknown) {
     then: (resolve: (value: unknown) => void, reject?: (reason: unknown) => void) =>
       Promise.resolve(result).then(resolve, reject),
   };
-  for (const method of ["from", "innerJoin", "where", "orderBy"]) {
+  for (const method of ["from", "innerJoin", "where", "orderBy", "limit", "set"]) {
     builder[method] = vi.fn(() => builder);
   }
   return builder;
@@ -138,6 +142,50 @@ beforeEach(() => {
 });
 
 describe("digestService", () => {
+  it("defaults missing preferences and applies a partial update without losing the DRL setting", async () => {
+    mocks.dbSelect.mockReturnValueOnce(makeQuery([]))
+      .mockReturnValueOnce(makeQuery([{ digestFrequency: "weekly", digestDrlOnly: true }]));
+    await expect(getUserDigestPreferences("student-1")).resolves.toEqual({ frequency: "daily", drlOnly: false });
+    const update = makeQuery([]);
+    mocks.dbUpdate.mockReturnValue(update);
+    await expect(updateUserDigestPreferences("student-1", { frequency: " OFF " }))
+      .resolves.toEqual({ frequency: "off", drlOnly: true });
+    expect(update.set).toHaveBeenCalledWith({ digestFrequency: "off", digestDrlOnly: true });
+  });
+
+  it("rejects an unsupported digest frequency without changing the user's preferences", async () => {
+    mocks.dbSelect.mockReturnValueOnce(makeQuery([{ digestFrequency: "weekly", digestDrlOnly: false }]));
+    await expect(updateUserDigestPreferences("student-1", { frequency: "hourly" })).rejects.toThrow("Choose daily, weekly, or off.");
+    expect(mocks.dbUpdate).not.toHaveBeenCalled();
+  });
+
+  it("builds a deduplicated DRL preview across the user's enabled club and tag follows", async () => {
+    const [clubWorkshop, unrelated] = eventRows;
+    const tagWorkshop = { ...clubWorkshop, id: "tag-workshop", clubId: "c3", title: "Tag workshop", slug: "tag-workshop", drlPoints: 2 };
+    const filtered = { ...unrelated, clubId: "c1", title: "No training points", drlPoints: 0 };
+    mocks.dbSelect
+      .mockReturnValueOnce(makeQuery([{ digestFrequency: "weekly", digestDrlOnly: true }]))
+      .mockReturnValueOnce(makeQuery([{ clubId: "c1" }]))
+      .mockReturnValueOnce(makeQuery([{ tagId: "tag-1" }]))
+      .mockReturnValueOnce(makeQuery([clubWorkshop, tagWorkshop, filtered, { ...unrelated, id: "unfollowed", drlPoints: 5 }]))
+      .mockReturnValueOnce(makeQuery([{ fullName: "Alex Student" }]))
+      .mockReturnValueOnce(makeQuery([
+        { eventId: clubWorkshop.id, tagId: "tag-1", tagName: "Workshop", tagSlug: "workshop" },
+        { eventId: clubWorkshop.id, tagId: "drl", tagName: "ĐRL", tagSlug: "drl" },
+        { eventId: tagWorkshop.id, tagId: "tag-1", tagName: "Workshop", tagSlug: "workshop" },
+      ]));
+    const preview = await buildUserDigestPreview("student-1", new Date("2026-12-28T02:00:00Z"));
+    expect(preview.preferences).toEqual({ frequency: "weekly", drlOnly: true });
+    expect(preview.matchingEventCount).toBe(2);
+    expect(preview.events).toMatchObject([
+      { id: clubWorkshop.id, hasDrl: true, tagNames: ["Workshop", "ĐRL"] },
+      { id: tagWorkshop.id, hasDrl: true, tagNames: ["Workshop"] },
+    ]);
+    expect(preview.text).toBe("Git Workshop\nTag workshop");
+    expect(mocks.buildEventDigestEmail).toHaveBeenCalledWith(expect.objectContaining({ recipientName: "Alex Student" }));
+    expect(mocks.dispatchEmails).not.toHaveBeenCalled();
+  });
+
   it("computes the ICT date and 7-day lookahead window", () => {
     expect(getIctDate(new Date("2026-12-28T17:30:00Z"))).toBe("2026-12-29");
     const start = new Date("2026-12-28T00:00:00+07:00");
@@ -228,8 +276,10 @@ describe("digestService", () => {
   });
 
   it("reclaims an existing run when force is set", async () => {
+    const digestDate = "2026-12-28";
+    const now = new Date(`${digestDate}T09:00:00+07:00`);
     mocks.claimEmailDigestRun.mockResolvedValue(null);
-    mocks.reclaimEmailDigestRun.mockResolvedValue({ id: "run-1", digestDate: "2026-12-28" });
+    mocks.reclaimEmailDigestRun.mockResolvedValue({ id: "run-1", digestDate });
     mocks.dispatchEmails.mockResolvedValue({
       recipientCount: 0,
       sentCount: 0,
@@ -240,9 +290,9 @@ describe("digestService", () => {
       .mockReturnValueOnce(makeQuery([]))
       .mockReturnValueOnce(makeQuery([]));
 
-    const result = await runEmailDigest({ force: true });
+    const result = await runEmailDigest({ force: true, now });
     expect(result.skipped).toBe(false);
-    expect(mocks.reclaimEmailDigestRun).toHaveBeenCalledWith("2026-12-28");
+    expect(mocks.reclaimEmailDigestRun).toHaveBeenCalledWith(digestDate);
     expect(mocks.completeEmailDigestRun).toHaveBeenCalledWith("run-1", {
       recipientCount: 0,
       sentCount: 0,

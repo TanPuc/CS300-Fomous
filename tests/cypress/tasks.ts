@@ -183,8 +183,10 @@ export async function createSystemFixture(options: {
   linkedCalendar?: boolean;
   pastRegistration?: boolean;
   feed?: boolean;
+  feedSourceFields?: boolean;
   activeRun?: boolean;
   clubNamePrefix?: string;
+  tagNamePrefix?: string;
 } = {}) {
   const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
   const secret = process.env.AUTH0_SECRET;
@@ -226,7 +228,7 @@ export async function createSystemFixture(options: {
     club.id = await ensureVerifiedClub(client, club, organizer.id, admin.id, organizer.id);
     const otherClub = { id: "", slug: `other-club-${key}`, name: `Other Club ${key}` };
     otherClub.id = await ensureVerifiedClub(client, otherClub, otherOrganizer.id, admin.id, otherOrganizer.id);
-    const tag = { id: "", slug: `system-workshop-${key}`, name: `Workshop ${key}` };
+    const tag = { id: "", slug: `system-workshop-${key}`, name: `${options.tagNamePrefix ?? "Workshop"} ${key}` };
     tag.id = await ensureTag(client, tag, admin.id);
     await ensureTag(client, { slug: "drl", name: "ĐRL" }, admin.id);
 
@@ -292,6 +294,17 @@ export async function createSystemFixture(options: {
              'Review Hall',$4,$5,$6) RETURNING id`,
           [url, key, title, startAt, endAt, status],
         );
+        if (options.feedSourceFields && status === "pending") {
+          await client.query(
+            "UPDATE feed_posts SET tags = $2, outbound_links = $3, image_urls = $4, body_html = $5 WHERE url = $1",
+            [url, JSON.stringify([`  ${tag.name.toUpperCase()}  `]), JSON.stringify(["https://example.test/signup"]),
+              JSON.stringify(["https://example.test/poster.png"]), "<p>Original source text for the review fixture</p>"],
+          );
+          await client.query(
+            "UPDATE feed_extracted_events SET extracted_tags = $2, is_event = false, title = NULL WHERE id = $1",
+            [row.id, JSON.stringify([tag.slug, "unmapped-keyword"])],
+          );
+        }
         feed.push({ id: row.id, status, source, title });
       }
     }

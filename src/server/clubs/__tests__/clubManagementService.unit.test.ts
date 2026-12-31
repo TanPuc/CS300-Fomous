@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clubMemberships, events, users, type Club, type ClubAnnouncement, type ClubMembership, type User } from "@/database/schema";
+import { clubAuditLogs, clubMemberships, clubs, events, users, type Club, type ClubAnnouncement, type ClubMembership, type User } from "@/database/schema";
 
 vi.mock("server-only", () => ({}));
 
@@ -326,6 +326,83 @@ describe("Admin Club Creation & Updates", () => {
         slug: "taken-slug",
       }),
     ).rejects.toBeInstanceOf(ClubValidationError);
+  });
+});
+
+describe("Club directory and announcement history", () => {
+  it("returns admin status counts alongside the filtered club page and hydrated organizer details", async () => {
+    mocks.listClubs.mockResolvedValue({ items: [makeClub({ status: "verified" })], total: 9, page: 2, limit: 5, totalPages: 2 });
+    const result = await ClubManagementService.listAdminClubs({
+      search: "  workshop  ", status: "verified", category: "Academic", page: 2, limit: 5,
+    });
+    expect(result.meta).toEqual({
+      total: 9, page: 2, limit: 5, totalPages: 2, counts: { pending: 1, verified: 2, suspended: 0, total: 3 },
+    });
+    expect(result.data[0]).toMatchObject({
+      id: CLUB_ID, status: "verified", memberCount: 2, organizerCount: 1, subscriberCount: 5,
+      organizers: [expect.objectContaining({ userId: ORG_ID })],
+    });
+    expect(mocks.listClubs).toHaveBeenCalledWith(expect.objectContaining({
+      search: "workshop", status: "verified", category: "Academic", includeDeleted: false,
+    }));
+  });
+
+  it("sorts assigned clubs and returns only suspension and rejection notices in the organizer directory", async () => {
+    const assigned = makeClub({ status: "verified", name: "Zeta Engineering" });
+    const other = makeClub({ id: OTHER_CLUB_ID, status: "suspended", name: "Alpha Computing" });
+    const createdAt = new Date("2026-12-01T00:00:00Z");
+    const moderation = { clubId: assigned.id, clubNameSnapshot: assigned.name, actorId: adminActor.id, actorRole: adminActor.role,
+      actorNameSnapshot: adminActor.fullName, actorEmailSnapshot: adminActor.email, createdAt };
+    mocks.listClubMemberships.mockResolvedValue({ items: [makeMembership({ clubId: assigned.id }), makeMembership({ clubId: other.id })] });
+    mocks.dbTableRows.set(clubs, [assigned, other]);
+    mocks.dbTableRows.set(clubAuditLogs, [
+      { ...moderation, id: "approved", action: "approved" },
+      { ...moderation, id: "suspended", action: "suspended", reason: "Awaiting verification" },
+      { ...moderation, id: "rejected", action: "rejected", reason: "Incomplete proposal" },
+    ]);
+    const result = await ClubManagementService.listOrganizerClubs(organizerActor);
+    expect(result.data.map((item) => item.name)).toEqual(["Alpha Computing", "Zeta Engineering"]);
+    expect(result.notices.map((item) => [item.action, item.reason, item.createdAt])).toEqual([
+      ["suspended", "Awaiting verification", createdAt.toISOString()],
+      ["rejected", "Incomplete proposal", createdAt.toISOString()],
+    ]);
+    expect(mocks.listClubMemberships).toHaveBeenCalledWith({ userId: ORG_ID, clubRole: "organizer", limit: 100 });
+  });
+
+  it("updates verified club profile fields and audits the edit", async () => {
+    const current = makeClub({ status: "verified" });
+    const updated = { ...current, description: "New student workshops", websiteUrl: "https://example.test/calendar" };
+    mocks.findClubById.mockResolvedValueOnce(current).mockResolvedValueOnce(updated);
+    mocks.findClubMembership.mockResolvedValue(makeMembership({ clubRole: "organizer" }));
+    mocks.updateClub.mockResolvedValue(updated);
+    const result = await ClubManagementService.updateClubProfileAsOrganizer(organizerActor, CLUB_ID, {
+      description: "  New student workshops  ", websiteUrl: updated.websiteUrl,
+    });
+    expect(result).toMatchObject({ id: CLUB_ID, description: updated.description, websiteUrl: updated.websiteUrl });
+    expect(mocks.updateClub).toHaveBeenCalledWith(CLUB_ID, expect.objectContaining({
+      name: current.name, description: updated.description, websiteUrl: updated.websiteUrl,
+    }));
+    expect(mocks.createClubAuditLog).toHaveBeenCalledWith(expect.objectContaining({
+      clubId: CLUB_ID, actorId: ORG_ID, action: "updated",
+    }));
+  });
+
+  it("resolves event titles and delivery totals in the organizer announcement history", async () => {
+    mocks.findClubById.mockResolvedValue(makeClub());
+    mocks.findClubMembership.mockResolvedValue(makeMembership({ clubRole: "organizer" }));
+    mocks.dbTableRows.set(events, [{ id: EVENT_ID, title: "Robotics workshop" }]);
+    const sent: ClubAnnouncement = {
+      id: ANNOUNCEMENT_ID, clubId: CLUB_ID, eventId: EVENT_ID, senderId: ORG_ID, senderNameSnapshot: organizerActor.fullName,
+      subject: "Venue update", message: "The venue changed.", audience: ["members"], recipientCount: 3,
+      emailsSent: 2, emailsLogged: 0, emailsFailed: 1, createdAt: new Date("2026-12-12T10:00:00Z"),
+    };
+    mocks.listClubAnnouncements.mockResolvedValue({ items: [sent, { ...sent, id: "general", eventId: null }], total: 4, page: 2, limit: 2, totalPages: 2 });
+    const result = await ClubManagementService.listClubNotificationHistory(organizerActor, CLUB_ID, { page: 2, limit: 2 });
+    expect(result.meta).toEqual({ total: 4, page: 2, limit: 2, totalPages: 2 });
+    expect(result.data).toMatchObject([
+      { id: ANNOUNCEMENT_ID, eventTitle: "Robotics workshop", emailsSent: 2, emailsFailed: 1, createdAt: sent.createdAt.toISOString() },
+      { id: "general", eventTitle: null },
+    ]);
   });
 });
 
