@@ -20,6 +20,7 @@ export const tags = pgTable(
     description: text("description"),
     color: text("color"),
     isActive: boolean("is_active").notNull().default(true),
+    isSystem: boolean("is_system").notNull().default(false),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),

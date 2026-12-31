@@ -94,6 +94,21 @@ describe("Registration and Calendar handoffs", () => {
     });
   }
 
+  it("UC09-UI04 blocks registration and calendar sync if an open event has ended", () => {
+    systemFixture({ linkedCalendar: true }).then((fixture) => {
+      signIn(fixture.student);
+      cy.visit(eventPath(fixture.upcoming));
+      action(/^Register$/).click();
+      action(/^Register & add to Google Calendar$/).click();
+      cy.task("expireSystemEvent", fixture.upcoming.id);
+      cy.intercept("POST", "/api/events/register").as("staleSync");
+      action(/^Add to calendar$/).click();
+      cy.wait("@staleSync").its("response.statusCode").should("equal", 409);
+      cy.get('[role="alert"]').should("contain.text", "This event has ended and cannot be added to your calendar.");
+      action(/^Add to calendar$/).should("be.disabled");
+    });
+  });
+
   it("UC09-UI05 registers an unscheduled event without offering sync", () => {
     systemFixture().then((fixture) => {
       signIn(fixture.student);

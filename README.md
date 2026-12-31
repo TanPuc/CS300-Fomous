@@ -18,5 +18,38 @@ types. This is shared between frontend and backend.
 
 - Please follow this scaffold as you add your code to the repository. FB scraping and AI extraction may later evolve to be worker jobs. The worker will then be put outside of `src/`, and communicate with each other via a queue broker, such as Redis for example. We will not start a worker inside a Nextjs route handler because a route handler is designed to handle a short-lived HTTP request, while a worker is designed to run continuously in the background.
 
+## Automated unit testing (PA5 C.1)
 
+The team uses GPT-6.2 Sol and Gemini Neon to generate unit tests after implementing each feature, as part of the corresponding pull request or Jira task. Vitest covers TypeScript services, API route handlers, validation, and utilities. pytest covers the Python feed pipeline, including retrieval, extraction, and synchronization.
 
+Run the TypeScript unit suite from the repository root after installing the project dependencies with `pnpm install`.
+
+```sh
+pnpm test:unit
+```
+
+Run the Python pipeline suite from the repository root with Python available.
+
+```sh
+cd pipeline
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
+```
+
+[GitHub Actions](.github/workflows/node.js.yml) automatically runs both suites and records their results in the job logs on pushes and pull requests targeting `main` or `dev`. Test generation currently happens during feature work. There is no unattended workflow that generates tests, runs them, and reports their results end to end.
+
+## Automated system testing (PA5 C.2)
+
+With Docker running, run the full five-suite Cypress E2E matrix (each suite uses a disposable PostgreSQL 15 database and free loopback port):
+
+```sh
+pnpm test:e2e
+```
+
+Run the end-to-end SX12 feed pipeline system tests (real `run_feed.py` and `sync_sqlite.py` CLI processes against disposable PostgreSQL 15 and local loopback stub servers):
+
+```sh
+pnpm test:e2e:pipeline
+```
+
+See [docs/pa5-c2-system-test-matrix.md](docs/pa5-c2-system-test-matrix.md) and [tests/cypress/system-coverage.md](tests/cypress/system-coverage.md) for the full feature inventory, scenario-to-feature matrix, coverage calculation, and verified results.

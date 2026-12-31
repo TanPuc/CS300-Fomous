@@ -1226,6 +1226,106 @@ export async function ensureProfileFixtures(): Promise<Record<string, string>> {
   );
 }
 
+export async function expireSystemEvent(eventId: string): Promise<null> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("expireSystemEvent requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  try {
+    const startAt = new Date(Date.now() - 3 * HOUR);
+    const endAt = new Date(Date.now() - HOUR);
+    await pool.query(
+      "UPDATE events SET start_at = $2, end_at = $3 WHERE id = $1",
+      [eventId, startAt, endAt],
+    );
+    return null;
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function createOverlappingSystemEvent(input: {
+  clubId: string;
+  createdBy: string;
+  tagSlug: string;
+  key: string;
+  startAt: string;
+  endAt: string;
+}): Promise<{ id: string; slug: string; title: string }> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("createOverlappingSystemEvent requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    const title = `System overlap ${input.key}`;
+    const slug = `system-overlap-${input.key}`;
+    const { rows: [row] } = await client.query<{ id: string }>(
+      `INSERT INTO events (title,slug,club_id,created_by,description,publication_status,
+        published_at,start_at,end_at,location_name,capacity)
+       VALUES ($1,$2,$3,$4,'Overlapping synthetic event.','published',now(),$5,$6,'Overlap Hall',40)
+       RETURNING id`,
+      [title, slug, input.clubId, input.createdBy, new Date(input.startAt), new Date(input.endAt)],
+    );
+    await linkEventTags(client, row.id, [input.tagSlug]);
+    return { id: row.id, slug, title };
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+export async function listSystemEmailDeliveries(recipientEmail: string): Promise<Array<{
+  templateType: string;
+  status: string;
+  subject: string;
+}>> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("listSystemEmailDeliveries requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  try {
+    const { rows } = await pool.query<{
+      template_type: string;
+      status: string;
+      subject: string;
+    }>(
+      `SELECT template_type, status, subject
+       FROM email_deliveries
+       WHERE lower(recipient_email) = lower($1)
+       ORDER BY created_at DESC`,
+      [recipientEmail],
+    );
+    return rows.map((row) => ({
+      templateType: row.template_type,
+      status: row.status,
+      subject: row.subject,
+    }));
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function tagSystemEventDrl(eventId: string): Promise<null> {
+  const database = process.env.FOMOUS_SYSTEM_TEST_DATABASE_URL;
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error("tagSystemEventDrl requires FOMOUS_SYSTEM_TEST_DATABASE_URL.");
+  }
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await linkEventTags(client, eventId, ["drl"]);
+    await client.query("UPDATE events SET drl_points = 5 WHERE id = $1", [eventId]);
+    return null;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
 export async function mintAdminTestSession(input: {
   sub: string;
   email: string;

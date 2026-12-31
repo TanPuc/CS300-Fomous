@@ -1,12 +1,14 @@
+import os
+
 # Identity
 USER_AGENT = "Fomous-retrieval/0.1 (student project; contact: trannghia07092006@gmail.com)"
 
 # Politeness
-REQUEST_DELAY_SECONDS = 5.0
+REQUEST_DELAY_SECONDS = float(os.environ.get("PIPELINE_REQUEST_DELAY_SECONDS", "5.0"))
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_RETRIES = 3
-RETRY_BACKOFF_SECONDS = 5.0
-RESPECT_ROBOTS_TXT = True
+RETRY_BACKOFF_SECONDS = float(os.environ.get("PIPELINE_RETRY_BACKOFF_SECONDS", "5.0"))
+RESPECT_ROBOTS_TXT = os.environ.get("PIPELINE_RESPECT_ROBOTS_TXT", "true").lower() not in ("0", "false", "no")
 
 # Volume
 RUN_LIMIT = 100
@@ -44,8 +46,8 @@ SITES = {
         "enabled": True,
     },
     "fbb": {
-        "base_url": "https://fbb.hcmus.edu.vn",
-        "sitemap_url": "https://fbb.hcmus.edu.vn/sitemap.xml",
+        "base_url": os.environ.get("PIPELINE_FBB_BASE_URL", "https://fbb.hcmus.edu.vn"),
+        "sitemap_url": os.environ.get("PIPELINE_FBB_SITEMAP_URL", "https://fbb.hcmus.edu.vn/sitemap.xml"),
         "delay_seconds": None,
         "enabled": True,
     },

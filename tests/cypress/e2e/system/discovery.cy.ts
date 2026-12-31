@@ -1,5 +1,10 @@
 import { action, eventPath, signIn, systemFixture, type SystemFixture } from "../../support/system";
 
+const galleryPhoto = {
+  fixture: "gallery-photo.png,null",
+  headers: { "content-type": "image/png" },
+};
+
 describe("Public event discovery and media", () => {
   let fixture: SystemFixture;
   const card = () => cy.contains("main article:visible", fixture.upcoming.title);
@@ -15,9 +20,21 @@ describe("Public event discovery and media", () => {
     card().should("contain.text", fixture.club.name).and("contain.text", fixture.upcoming.venue);
   });
 
-  it("UC03-UI01/02 searches matching titles, clubs, and venues", () => {
+  it("UC03-UI01 searches matching event titles", () => {
     cy.visit("/events");
-    for (const keyword of [fixture.upcoming.title, fixture.club.name, fixture.upcoming.venue]) {
+    const keyword = fixture.upcoming.title;
+    cy.intercept({ method: "GET", pathname: "/api/events", query: { keyword } }).as("searchTitle");
+    search().clear().type(keyword);
+    cy.wait("@searchTitle").its("response.statusCode").should("equal", 200);
+    card().should("be.visible");
+    cy.get("main article:visible").each(($card) => {
+      expect($card.text()).to.include(fixture.key);
+    });
+  });
+
+  it("UC03-UI02 searches matching organizing clubs and venues", () => {
+    cy.visit("/events");
+    for (const keyword of [fixture.club.name, fixture.upcoming.venue]) {
       cy.intercept({ method: "GET", pathname: "/api/events", query: { keyword } }).as("searchEvents");
       search().clear().type(keyword);
       cy.wait("@searchEvents").its("response.statusCode").should("equal", 200);
@@ -26,6 +43,16 @@ describe("Public event discovery and media", () => {
         expect($card.text()).to.include(fixture.key);
       });
     }
+  });
+
+  it("UC03-UI06 sanitizes SQL-like and script search input without crashing", () => {
+    const payload = `' OR '1'='1; <script>window.__xss=1</script>`;
+    cy.intercept({ method: "GET", pathname: "/api/events", query: { keyword: payload } }).as("xssSearch");
+    cy.visit("/events");
+    search().type(payload);
+    cy.wait("@xssSearch").its("response.statusCode").should("equal", 200);
+    cy.window().its("__xss").should("be.undefined");
+    cy.contains("h2", "No events found").should("be.visible");
   });
 
   it("UC01-UI04 / UC03-UI03/04/06 handles an unmatched punctuation query and clears it", () => {
@@ -54,6 +81,60 @@ describe("Public event discovery and media", () => {
     });
     cy.get(`button[aria-label="Remove ${fixture.tag.slug}"]`).click();
     cy.location("search").should("not.include", "tag=");
+  });
+
+  it("UC04-UI06 preserves selected tag and DRL filters when switching from Grid to Calendar", () => {
+    cy.task("tagSystemEventDrl", fixture.upcoming.id);
+    cy.visit(`/events?tag=${encodeURIComponent(fixture.tag.slug)}`);
+    cy.get('[role="switch"]').contains("DRL only").click();
+    cy.get('[aria-label="Event view"]').contains("button", "Calendar").click();
+    cy.location("search").should("include", "view=calendar")
+      .and("include", `tag=${fixture.tag.slug}`)
+      .and("include", "tag=drl");
+    cy.get(`button[aria-label="Remove ${fixture.tag.slug}"]`).should("be.visible");
+    cy.get('button[aria-label="Remove drl"]').should("be.visible");
+  });
+
+  it("UC05-UI05 displays a schedule conflict alert on Event Details for an overlapping registered event", () => {
+    cy.task<{ id: string; slug: string; title: string }>("createOverlappingSystemEvent", {
+      clubId: fixture.club.id,
+      createdBy: fixture.organizer.id,
+      tagSlug: fixture.tag.slug,
+      key: fixture.key,
+      startAt: new Date(Date.parse(fixture.startAt) + 30 * 60_000).toISOString(),
+      endAt: new Date(Date.parse(fixture.endAt) + 30 * 60_000).toISOString(),
+    }).then((other) => {
+      signIn(fixture.student);
+      cy.request("POST", "/api/events/register", { eventId: other.id, syncCalendar: false });
+      cy.visit(eventPath(fixture.upcoming));
+      cy.get('aside [role="alert"]').should("be.visible")
+        .and("contain.text", "Schedule conflict")
+        .and("contain.text", other.title);
+    });
+  });
+
+  it("UC05-UI03 validates overlap API boundaries for intersecting, disjoint, unscheduled, and invalid ranges", () => {
+    cy.task<{ id: string; slug: string; title: string }>("createOverlappingSystemEvent", {
+      clubId: fixture.club.id,
+      createdBy: fixture.organizer.id,
+      tagSlug: fixture.tag.slug,
+      key: fixture.key,
+      startAt: new Date(Date.parse(fixture.startAt) + 30 * 60_000).toISOString(),
+      endAt: new Date(Date.parse(fixture.endAt) + 30 * 60_000).toISOString(),
+    }).then((other) => {
+      cy.request(`/api/events/conflicts?eventId=${fixture.upcoming.id}`).its("body.data").should((items) => {
+        expect(items.some((item: { id: string }) => item.id === other.id)).to.equal(true);
+      });
+      const disjointStart = new Date(Date.parse(fixture.endAt) + 30 * 86_400_000).toISOString();
+      const disjointEnd = new Date(Date.parse(fixture.endAt) + 30 * 86_400_000 + 3_600_000).toISOString();
+      cy.request(`/api/events/conflicts?startAt=${encodeURIComponent(disjointStart)}&endAt=${encodeURIComponent(disjointEnd)}`)
+        .its("body.data").should("be.empty");
+      cy.request(`/api/events/conflicts?eventId=${fixture.unscheduled.id}`).its("body.data").should("be.empty");
+      cy.request({
+        url: `/api/events/conflicts?startAt=${encodeURIComponent(fixture.endAt)}&endAt=${encodeURIComponent(fixture.startAt)}`,
+        failOnStatusCode: false,
+      }).its("status").should("equal", 400);
+    });
   });
 
   it("UC06-UI01/02 provides event details and a Google Calendar template link", () => {
@@ -91,27 +172,45 @@ describe("Public event discovery and media", () => {
     cy.contains("h1", "Club not found").should("be.visible");
   });
 
-  it("UC07-UI01/02/03/04 browses the album, cycles photos, and closes the viewer", () => {
-    const png = Cypress.Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
-      "base64",
-    );
-    cy.intercept("GET", "https://media.example.test/photo-*.png", {
-      body: png,
-      headers: { "content-type": "image/png" },
-    });
+  it("UC07-UI01 renders recap, slides, and gallery thumbnails on an archived event", () => {
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
     cy.visit(eventPath(fixture.archived));
     cy.contains("h2", "Resources & materials").should("be.visible");
     cy.contains("Campus slides").should("be.visible");
     cy.contains("Campus recap notes").should("be.visible");
     cy.get('img[alt="Campus photo one"]').should("be.visible");
+    cy.get('img[alt="Campus photo two"]').should("be.visible");
+  });
+
+  it("UC07-UI02 opens a high-resolution photo in the lightbox viewer", () => {
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
+    cy.visit(eventPath(fixture.archived));
+    cy.get('button[title="Campus photo one"]').click();
+    cy.get('dialog[open][aria-label="Event gallery"]').within(() => {
+      cy.get('img[alt="Campus photo one"]').should("be.visible");
+      cy.contains("button", /^Close$/).should("be.visible");
+    });
+  });
+
+  it("UC07-UI03 cycles gallery photos with Next/Previous buttons and arrow keys", () => {
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
+    cy.visit(eventPath(fixture.archived));
     action(/^Open gallery$/).click();
     const gallery = () => cy.get('dialog[open][aria-label="Event gallery"]');
-    gallery().find('img[alt="Campus photo one"]').should("be.visible");
     gallery().contains("button", /^Next$/).click();
     gallery().find('img[alt="Campus photo two"]').should("be.visible");
-    cy.press(Cypress.Keyboard.Keys.LEFT);
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
     gallery().find('img[alt="Campus photo one"]').should("be.visible");
+    cy.press(Cypress.Keyboard.Keys.LEFT);
+    gallery().find('img[alt="Campus photo two"]').should("be.visible");
+  });
+
+  it("UC07-UI04 closes the lightbox via Escape and Close while keeping details open", () => {
+    cy.intercept("GET", "https://media.example.test/photo-*.png", galleryPhoto);
+    cy.visit(eventPath(fixture.archived));
+    action(/^Open gallery$/).click();
+    const gallery = () => cy.get('dialog[open][aria-label="Event gallery"]');
+    gallery().should("be.visible");
     cy.press(Cypress.Keyboard.Keys.ESC);
     gallery().should("not.exist");
     action(/^Open gallery$/).click();
@@ -120,14 +219,30 @@ describe("Public event discovery and media", () => {
     cy.contains("h1", fixture.archived.title).should("be.visible");
   });
 
-  it("UC07-UI05/06 leaves event details usable with no photos or a failed image", () => {
+  it("UC07-UI05 hides gallery controls when an event has no photos", () => {
     cy.visit(eventPath(fixture.upcoming));
     action(/^Open gallery$/).should("not.exist");
-    cy.intercept("GET", "https://media.example.test/photo-*.png", { statusCode: 404, delay: 500 });
+    cy.contains("h1", fixture.upcoming.title).should("be.visible");
+  });
+
+  it("UC07-UI06 shows a fallback with Retry when a gallery photo fails and recovers", () => {
+    let fail = true;
+    cy.intercept("GET", /^https:\/\/media\.example\.test\/photo-one\.png(\?.*)?$/, (req) => {
+      if (fail) {
+        req.reply({ statusCode: 404 });
+      } else {
+        req.reply(galleryPhoto);
+      }
+    });
+    cy.intercept("GET", /^https:\/\/media\.example\.test\/photo-two\.png(\?.*)?$/, galleryPhoto);
     cy.visit(eventPath(fixture.archived));
-    cy.get('button[title="Campus photo one"]').should("contain.text", "Campus photo one");
-    cy.get('img[alt="Campus photo one"]').should("not.exist");
-    cy.contains("h1", fixture.archived.title).should("be.visible");
+    cy.contains("h2", "Resources & materials").scrollIntoView().should("be.visible");
+    cy.get('button[aria-label="Retry loading Campus photo one"]').should("be.visible");
+    cy.then(() => { fail = false; });
+    cy.get('button[aria-label="Retry loading Campus photo one"]').click();
+    cy.get<HTMLImageElement>('img[alt="Campus photo one"]')
+      .should("be.visible")
+      .then(($image) => $image[0].decode());
   });
 
   it("UC08-UI01/02/03/05 renders independent HTTPS resources with safe tab attributes", () => {

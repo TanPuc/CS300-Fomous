@@ -240,6 +240,7 @@ const workshopTag: Tag = {
   color: "#003F88",
   createdBy: null,
   isActive: true,
+  isSystem: false,
   createdAt: new Date("2026-11-01T00:00:00.000Z"),
   updatedAt: new Date("2026-11-01T00:00:00.000Z"),
 };
@@ -252,6 +253,7 @@ const drlTag: Tag = {
   color: "#B45309",
   createdBy: null,
   isActive: true,
+  isSystem: true,
   createdAt: new Date("2026-11-01T00:00:00.000Z"),
   updatedAt: new Date("2026-11-01T00:00:00.000Z"),
 };

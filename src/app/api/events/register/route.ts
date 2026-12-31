@@ -65,6 +65,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
+    if (event.endAt && event.endAt <= new Date()) {
+      return NextResponse.json(
+        {
+          error: "This event has ended and cannot be added to your calendar.",
+          code: "EVENT_ENDED",
+        },
+        { status: 409 },
+      );
+    }
+
     const resolvedEventId = event.id;
     await upsertEventRegistration(user.id, resolvedEventId);
 

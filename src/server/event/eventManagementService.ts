@@ -32,6 +32,7 @@ import {
   softDeleteEvent,
   updateCalendarEventLink,
   updateEvent,
+  updateEventResource,
   updateEventWithVersion,
   users,
   type Club,
@@ -1357,6 +1358,85 @@ export const EventManagementService = {
       url: created.url,
       description: created.description,
       sortOrder: created.sortOrder,
+    };
+  },
+
+  async updateManagedEventResource(
+    actor: ManagedEventActor,
+    eventId: string,
+    resourceId: string,
+    input: {
+      resourceType?: string;
+      title?: string;
+      url?: string;
+      description?: string | null;
+    },
+  ): Promise<EventResourceDto> {
+    const event = await findEventById(eventId);
+    if (!event) throw new EventNotFoundError("Event not found.");
+    await this.assertCanManageEvent(actor, event);
+
+    const existing = await findEventResourceById(resourceId);
+    if (!existing || existing.eventId !== eventId) {
+      throw new EventNotFoundError("Resource not found.");
+    }
+
+    const check = validateEventResourceInput({
+      resourceType: input.resourceType ?? existing.resourceType,
+      title: input.title ?? existing.title,
+      url: input.url ?? existing.url,
+      description:
+        input.description === undefined ? existing.description : input.description,
+    });
+    if (!check.valid) {
+      throw new EventValidationError(
+        "Please fix the resource details.",
+        check.errors,
+      );
+    }
+
+    const existingList = await listEventResources({ eventId, limit: 100 });
+    if (
+      existingList.items.some(
+        (r) =>
+          r.id !== resourceId &&
+          r.resourceType === check.normalized.resourceType &&
+          r.url === check.normalized.url,
+      )
+    ) {
+      throw new EventValidationError("This resource has already been added.", {
+        url: "A resource with this type and URL already exists on this event.",
+      });
+    }
+
+    const updated = await updateEventResource(resourceId, {
+      resourceType: check.normalized.resourceType,
+      title: check.normalized.title,
+      url: check.normalized.url,
+      description: check.normalized.description,
+    });
+    if (!updated) throw new EventNotFoundError("Resource not found.");
+
+    await updateEvent(eventId, { updatedBy: actor.id });
+    await createEventAuditLog({
+      eventId,
+      clubId: event.clubId,
+      actorId: actor.id,
+      actorRole: actor.role,
+      actorNameSnapshot: actor.fullName,
+      actorEmailSnapshot: actor.email,
+      eventTitleSnapshot: event.title,
+      action: "resources_updated",
+      metadata: { updatedResourceId: updated.id, title: updated.title },
+    });
+
+    return {
+      id: updated.id,
+      resourceType: updated.resourceType,
+      title: updated.title,
+      url: updated.url,
+      description: updated.description,
+      sortOrder: updated.sortOrder,
     };
   },
 

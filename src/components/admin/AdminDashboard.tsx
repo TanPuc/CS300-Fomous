@@ -20,8 +20,9 @@ import EditUserDialog, {
 import AdminClubManagement from "./AdminClubManagement";
 import AdminEventModeration from "./AdminEventModeration";
 import AdminFeedReviewQueue from "./AdminFeedReviewQueue";
+import AdminTagManagement from "./AdminTagManagement";
 
-type AdminTab = "users" | "clubs" | "events" | "feed-review" | "audit-log";
+type AdminTab = "users" | "clubs" | "events" | "tags" | "feed-review" | "audit-log";
 type AuditKind = "users" | "clubs" | "events";
 
 type AuditLogEntryDto = {
@@ -103,6 +104,7 @@ const SORT_OPTIONS = [
 function parseTab(raw: string | null): AdminTab {
   if (raw === "clubs") return "clubs";
   if (raw === "events") return "events";
+  if (raw === "tags") return "tags";
   if (raw === "feed-review") return "feed-review";
   if (raw === "audit-log") return "audit-log";
   return "users";
@@ -179,6 +181,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
   const usersTabRef = useRef<HTMLButtonElement>(null);
   const clubsTabRef = useRef<HTMLButtonElement>(null);
   const eventsTabRef = useRef<HTMLButtonElement>(null);
+  const tagsTabRef = useRef<HTMLButtonElement>(null);
   const feedTabRef = useRef<HTMLButtonElement>(null);
   const auditTabRef = useRef<HTMLButtonElement>(null);
 
@@ -396,6 +399,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       "users",
       "clubs",
       "events",
+      "tags",
       "feed-review",
       "audit-log",
     ];
@@ -407,6 +411,7 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
       users: usersTabRef,
       clubs: clubsTabRef,
       events: eventsTabRef,
+      tags: tagsTabRef,
       "feed-review": feedTabRef,
       "audit-log": auditTabRef,
     };
@@ -473,6 +478,19 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
           Event Moderation
         </button>
         <button
+          ref={tagsTabRef}
+          id="tab-tags"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "tags"}
+          aria-controls="panel-tags"
+          className={`${styles.tab} ${activeTab === "tags" ? styles.tabActive : ""}`}
+          onClick={() => updateUrlParams({ tab: "tags" })}
+          onKeyDown={(event) => handleTabKeyDown(event, "tags")}
+        >
+          Tags
+        </button>
+        <button
           ref={feedTabRef}
           id="tab-feed-review"
           type="button"
@@ -525,6 +543,10 @@ export default function AdminDashboard({ currentUserId }: AdminDashboardProps) {
         />
       ) : activeTab === "events" ? (
         <AdminEventModeration
+          onStatusNotice={(msg) => setStatusMessage(msg)}
+        />
+      ) : activeTab === "tags" ? (
+        <AdminTagManagement
           onStatusNotice={(msg) => setStatusMessage(msg)}
         />
       ) : activeTab === "feed-review" ? (

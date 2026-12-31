@@ -42,8 +42,8 @@ const dbEvent = {
   locationName: "Room B4.12",
   locationAddress: null,
   meetingUrl: null,
-  startAt: new Date("2026-12-05T02:00:00.000Z"),
-  endAt: new Date("2026-12-05T04:30:00.000Z"),
+  startAt: new Date(Date.now() + 7 * 86_400_000),
+  endAt: new Date(Date.now() + 7 * 86_400_000 + 2 * 3_600_000),
 };
 
 describe("/api/events/register", () => {
@@ -154,6 +154,30 @@ describe("/api/events/register", () => {
     expect(createGoogleCalendarEvent).not.toHaveBeenCalled();
     expect(getValidGoogleAccessToken).not.toHaveBeenCalled();
     expect(createCalendarEventLink).not.toHaveBeenCalled();
+  });
+
+  it("POST rejects registration and sync for an ended event", async () => {
+    vi.mocked(findEventById).mockResolvedValue({
+      ...dbEvent,
+      startAt: new Date(Date.now() - 3 * 3_600_000),
+      endAt: new Date(Date.now() - 3_600_000),
+    } as never);
+    const req = new NextRequest("http://localhost/api/events/register", {
+      method: "POST",
+      body: JSON.stringify({ eventId: dbEvent.id, syncCalendar: true }),
+      headers: { "content-type": "application/json" },
+    });
+
+    const res = await POST(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body).toEqual({
+      error: "This event has ended and cannot be added to your calendar.",
+      code: "EVENT_ENDED",
+    });
+    expect(upsertEventRegistration).not.toHaveBeenCalled();
+    expect(createGoogleCalendarEvent).not.toHaveBeenCalled();
   });
 
   it("DELETE cancels registration by slug", async () => {

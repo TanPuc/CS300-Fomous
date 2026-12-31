@@ -4,8 +4,12 @@ import {
   ensureEventGridFixtures,
   ensureProfileFixtures,
   createSystemFixture,
+  createOverlappingSystemEvent,
+  expireSystemEvent,
+  listSystemEmailDeliveries,
   mintAdminTestSession,
   prepareCalendarRegistrationFixtures,
+  tagSystemEventDrl,
 } from "./tests/cypress/tasks";
 
 export default defineConfig({
@@ -22,14 +26,19 @@ export default defineConfig({
         ensureEventGridFixtures,
         ensureProfileFixtures,
         createSystemFixture,
+        createOverlappingSystemEvent,
+        expireSystemEvent,
+        listSystemEmailDeliveries,
         mintAdminTestSession,
         prepareCalendarRegistrationFixtures,
+        tagSystemEventDrl,
       });
     },
   },
 
   viewportWidth: 1280,
   viewportHeight: 1000,
+  fixturesFolder: "tests/cypress/fixtures",
   screenshotsFolder: "tests/cypress/artifacts/screenshots",
   videosFolder: "tests/cypress/artifacts/videos",
   video: false,

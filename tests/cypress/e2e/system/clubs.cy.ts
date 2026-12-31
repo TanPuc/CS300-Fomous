@@ -112,4 +112,12 @@ describe("Club directory, organizer roster and admin approval", () => {
     cy.contains("#panel-events", fixture.upcoming.title).should("be.visible");
     cy.contains("#panel-events", fixture.draft.title).should("not.exist");
   });
+
+  it("SX08-01 / UC12-UI01 denies non-admin access to admin club and user APIs", () => {
+    signIn(fixture.student);
+    cy.request({ url: adminClubs, failOnStatusCode: false }).its("status").should("equal", 403);
+    cy.request({ url: "/api/admin/users", failOnStatusCode: false }).its("status").should("equal", 403);
+    signIn(fixture.organizer);
+    cy.request({ url: adminClubs, failOnStatusCode: false }).its("status").should("equal", 403);
+  });
 });

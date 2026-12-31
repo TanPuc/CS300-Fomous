@@ -117,7 +117,7 @@ describe("Organizer event management and administrator moderation", () => {
     cy.request(`${organizerEvents}?search=${encodeURIComponent(title)}`).its("body.data").should("be.empty");
   });
 
-  it("UC15-UI01/05 persists a draft edit and discards a later edit", () => {
+  it("UC15-UI01 persists a draft edit and reflects it in the organizer view", () => {
     const savedDescription = "A saved update to the organizer draft.";
     signIn(fixture.organizer);
     cy.visit(managerPath(fixture.draft));
@@ -126,11 +126,32 @@ describe("Organizer event management and administrator moderation", () => {
     cy.intercept("PATCH", eventApi(fixture.draft)).as("saveEdit");
     action(/^Save as draft$/i).click();
     cy.wait("@saveEdit").its("response.body.data.description").should("equal", savedDescription);
+    cy.request(eventApi(fixture.draft)).its("body.data.description").should("equal", savedDescription);
+  });
+
+  it("UC15-UI05 discards unsaved edits on cancel without modifying the saved event", () => {
+    const originalDescription = "Synthetic campus event for system testing.";
+    signIn(fixture.organizer);
+    cy.visit(managerPath(fixture.draft));
     action(/^Edit$/).click();
     cy.get("#event-description").clear().type("This change is discarded.");
     action(/^Cancel$/).click();
     action("Discard changes").click();
-    cy.request(eventApi(fixture.draft)).its("body.data.description").should("equal", savedDescription);
+    cy.request(eventApi(fixture.draft)).its("body.data.description").should("equal", originalDescription);
+  });
+
+  it("UC15-UI03 records an update notification when a published event's venue changes", () => {
+    signIn(fixture.student);
+    cy.request("POST", "/api/events/register", { eventId: fixture.upcoming.id, syncCalendar: false });
+    signIn(fixture.organizer);
+    cy.request("PATCH", eventApi(fixture.upcoming), {
+      ...eventFields(fixture.upcoming),
+      locationName: `Moved Hall ${fixture.key}`,
+    }).its("status").should("equal", 200);
+    signIn(fixture.student);
+    cy.request("/api/notifications").its("body.data").should((items) => {
+      expect(items.some((item: { eventId: string }) => item.eventId === fixture.upcoming.id)).to.equal(true);
+    });
   });
 
   it("UC15-UI02 updates the lifecycle when a published event becomes current", () => {
@@ -159,14 +180,21 @@ describe("Organizer event management and administrator moderation", () => {
     });
   });
 
-  it("UC16-UI01/02 preserves a declined cancellation and notifies on confirmation", () => {
-    signIn(fixture.student);
-    cy.request("POST", "/api/events/register", { eventId: fixture.upcoming.id, syncCalendar: false });
+  it("UC16-UI02 preserves a published event when cancellation is declined", () => {
     signIn(fixture.organizer);
     cy.visit(managerPath(fixture.upcoming));
     action(/^Cancel event$/).click();
     action(/^Keep event$/).click();
     cy.request(eventApi(fixture.upcoming)).its("body.data.publicationStatus").should("equal", "published");
+    cy.visit(eventPath(fixture.upcoming));
+    cy.contains("h1", fixture.upcoming.title).should("be.visible");
+  });
+
+  it("UC16-UI01 cancels an event announcement with confirmation and notifies registrants", () => {
+    signIn(fixture.student);
+    cy.request("POST", "/api/events/register", { eventId: fixture.upcoming.id, syncCalendar: false });
+    signIn(fixture.organizer);
+    cy.visit(managerPath(fixture.upcoming));
     action(/^Cancel event$/).click();
     cy.get('dialog[open]').within(() => {
       cy.contains("hidden from the active student feed and calendar").should("be.visible");
@@ -182,10 +210,18 @@ describe("Organizer event management and administrator moderation", () => {
     });
   });
 
-  it("UC16-UI03/05 requires an admin reason and denies an unrelated organizer", () => {
+  it("UC16-UI05 denies a student and unrelated organizer from cancelling or deleting an event", () => {
+    signIn(fixture.student);
+    cy.request({ method: "DELETE", url: eventApi(fixture.upcoming), failOnStatusCode: false })
+      .its("status").should("equal", 403);
     signIn(fixture.otherOrganizer);
     cy.request({ method: "DELETE", url: eventApi(fixture.upcoming), failOnStatusCode: false })
       .its("status").should("be.oneOf", [403, 404]);
+    cy.request({ method: "POST", url: `${eventApi(fixture.upcoming)}/cancel`, failOnStatusCode: false })
+      .its("status").should("be.oneOf", [403, 404]);
+  });
+
+  it("UC16-UI03 requires an admin moderation reason before deleting an event", () => {
     signIn(fixture.admin);
     const url = `/api/admin/events/${fixture.upcoming.id}`;
     cy.request({ method: "DELETE", url, body: {}, failOnStatusCode: false }).its("status").should("equal", 400);
@@ -206,16 +242,8 @@ describe("Organizer event management and administrator moderation", () => {
       .should((items) => expect(items.some((item: { body: string }) => item.body.includes(reason))).to.equal(true));
   });
 
-  it("SX07-01/02 publishes a valid draft and rejects an incomplete draft", () => {
+  it("SX07-01 publishes a complete draft to the student feed", () => {
     signIn(fixture.organizer);
-    cy.request("POST", organizerEvents, {
-      title: "Incomplete system draft", clubId: fixture.club.id, mode: "draft",
-      startAt: fixture.startAt, endAt: fixture.endAt,
-    })
-      .its("body.data.id").then((id) => {
-        cy.request({ method: "POST", url: `${organizerEvents}/${id}/publish`, failOnStatusCode: false })
-          .its("status").should("equal", 400);
-      });
     cy.visit(managerPath(fixture.draft));
     action(/^Publish$/).click();
     cy.intercept("POST", `${eventApi(fixture.draft)}/publish`).as("publishDraft");
@@ -225,6 +253,17 @@ describe("Organizer event management and administrator moderation", () => {
     cy.clearCookie("__session");
     cy.visit(eventPath(fixture.draft));
     cy.contains("h1", fixture.draft.title).should("be.visible");
+  });
+
+  it("SX07-02 rejects publishing an incomplete draft", () => {
+    signIn(fixture.organizer);
+    cy.request("POST", organizerEvents, {
+      title: "Incomplete system draft", clubId: fixture.club.id, mode: "draft",
+      startAt: fixture.startAt, endAt: fixture.endAt,
+    }).its("body.data.id").then((id) => {
+      cy.request({ method: "POST", url: `${organizerEvents}/${id}/publish`, failOnStatusCode: false })
+        .its("status").should("equal", 400);
+    });
   });
 
   it("SX07-03 limits the organizer's registrant list to its event", () => {
@@ -239,21 +278,67 @@ describe("Organizer event management and administrator moderation", () => {
     });
   });
 
-  it("UC08-UI04 / SX07-04/05 validates, adds, deduplicates and removes a resource", () => {
+  it("UC08-UI04 blocks malformed, javascript, and non-HTTPS resource URLs", () => {
     signIn(fixture.organizer);
     const url = `${eventApi(fixture.archived)}/resources`;
-    const resource = { resourceType: "link", title: "Supplemental resource", url: "https://media.example.test/reading" };
-    cy.request({ method: "POST", url, body: { ...resource, url: "not a URL" }, failOnStatusCode: false })
-      .its("status").should("equal", 400);
+    for (const badUrl of ["not a URL", "javascript:alert(1)", "http://insecure.example.test/slides.pdf"]) {
+      cy.request({
+        method: "POST",
+        url,
+        body: { resourceType: "link", title: "Invalid resource", url: badUrl },
+        failOnStatusCode: false,
+      }).its("status").should("equal", 400);
+    }
+  });
+
+  it("SX07-04 adds, edits inline, reloads, and removes an event resource", () => {
+    const title = `Reading list ${fixture.key}`;
+    const updatedTitle = `Updated reading ${fixture.key}`;
+    const resourceUrl = `https://media.example.test/reading-${fixture.key}`;
+
+    signIn(fixture.organizer);
+    cy.visit(managerPath(fixture.archived));
+    cy.get("#res-type").select("link");
+    cy.get("#res-title").type(title);
+    cy.get("#res-url").type(resourceUrl);
+    cy.intercept("POST", `${eventApi(fixture.archived)}/resources`).as("addRes");
+    action(/^Save resource$/).click();
+    cy.wait("@addRes").its("response.statusCode").should("equal", 201);
+    cy.contains(title).should("be.visible");
+
+    cy.get(`button[aria-label="Edit ${title}"]`).click();
+    cy.get("#edit-res-title").clear().type(updatedTitle);
+    cy.intercept("PATCH", `${eventApi(fixture.archived)}/resources/*`).as("editRes");
+    action(/^Save resource changes$/).click();
+    cy.wait("@editRes").its("response.statusCode").should("equal", 200);
+    cy.contains("Resource updated.").should("be.visible");
+    cy.reload();
+    cy.contains(updatedTitle).should("be.visible");
+
+    cy.visit(eventPath(fixture.archived));
+    cy.contains("main", updatedTitle).should("be.visible");
+    cy.visit(managerPath(fixture.archived));
+
+    cy.contains("div", updatedTitle)
+      .parents('[class*="resourceItemRow"]')
+      .first()
+      .within(() => {
+        action(/^Remove$/).click();
+      });
+    cy.contains("Resource removed.").should("be.visible");
+    cy.contains(updatedTitle).should("not.exist");
+  });
+
+  it("SX07-05 rejects a duplicate event resource with the same type and URL", () => {
+    signIn(fixture.organizer);
+    const url = `${eventApi(fixture.archived)}/resources`;
+    const resource = { resourceType: "link", title: "Supplemental resource", url: `https://media.example.test/dup-${fixture.key}` };
     cy.request("POST", url, resource).its("body.data.id").then((id) => {
       cy.request({ method: "POST", url, body: resource, failOnStatusCode: false }).its("status").should("be.oneOf", [400, 409]);
       cy.request(url).its("body.data").should((items) => {
         expect(items.filter((item: { url: string }) => item.url === resource.url)).to.have.length(1);
       });
       cy.request("DELETE", `${url}/${id}`).its("body.data.deleted").should("equal", true);
-      cy.request(url).its("body.data").should((items) => {
-        expect(items.some((item: { id: string }) => item.id === id)).to.equal(false);
-      });
     });
   });
 });
