@@ -47,7 +47,7 @@ With Docker running, run the full five-suite Cypress E2E matrix (each suite uses
 pnpm test:e2e
 ```
 
-Run the end-to-end SX12 feed pipeline system tests (real `run_feed.py` and `sync_sqlite.py` CLI processes against disposable PostgreSQL 15 and local loopback stub servers):
+Run the end-to-end SX12 feed pipeline system tests with Docker and OpenSSL 1.1.1 or newer on your `PATH`. The tests run the real `run_feed.py` and `sync_sqlite.py` CLI processes against disposable PostgreSQL 15 and local loopback servers.
 
 ```sh
 pnpm test:e2e:pipeline
@@ -57,7 +57,7 @@ See [docs/pa5-c2-system-test-matrix.md](docs/pa5-c2-system-test-matrix.md) and [
 
 ## Code coverage (PA5 C.3)
 
-With the unit test dependencies installed and your Python environment active, run these commands from the repository root. System coverage also needs Docker and the Cypress binary.
+With the unit test dependencies installed and your Python environment active, run these commands from the repository root. System coverage also needs Docker, OpenSSL, and the Cypress binary.
 
 ```sh
 pnpm coverage:unit

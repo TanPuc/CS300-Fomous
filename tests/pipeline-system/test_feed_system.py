@@ -76,7 +76,26 @@ def _gemini_payload(is_event: bool, title: str | None = None, description: str |
     }
 
 
-def _start_stub_server(state: dict, *, tls: bool = False):
+@pytest.fixture
+def loopback_tls_context(tmp_path, monkeypatch):
+    certificate = tmp_path / "loopback-cert.pem"
+    private_key = tmp_path / "loopback-key.pem"
+    subprocess.run(
+        [
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+            "-keyout", str(private_key), "-out", str(certificate),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(certificate))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, private_key)
+    return context
+
+
+def _start_stub_server(state: dict, *, tls_context: ssl.SSLContext | None = None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):  # noqa: A002
             return
@@ -198,14 +217,10 @@ def _start_stub_server(state: dict, *, tls: bool = False):
             self.wfile.write(data)
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    if tls:
-        # The test certificate is trusted only by the fixture client.
-        fixtures = Path(__file__).with_name("fixtures")
-        tls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        tls_context.load_cert_chain(fixtures / "loopback-cert.test-fixture", fixtures / "loopback-key.test-fixture")
+    if tls_context is not None:
         server.socket = tls_context.wrap_socket(server.socket, server_side=True)
     port = server.server_address[1]
-    scheme = "https" if tls else "http"
+    scheme = "https" if tls_context is not None else "http"
     state["base_url"] = f"{scheme}://127.0.0.1:{port}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -723,12 +738,12 @@ def test_retrieval_respects_robots_and_recovers_from_a_transient_source_error():
 
 
 @pytest.mark.parametrize("site", ["math", "phys"])
-def test_faculty_retrieval_preserves_links_and_recent_published_dates_over_https(site, tmp_path, monkeypatch):
+def test_faculty_retrieval_preserves_links_and_recent_published_dates_over_https(
+    site, tmp_path, monkeypatch, loopback_tls_context,
+):
     monkeypatch.syspath_prepend(str(PIPELINE_DIR))
     from retrieval import cli, config
 
-    certificate = Path(__file__).with_name("fixtures") / "loopback-cert.test-fixture"
-    monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(certificate))
     monkeypatch.setattr(config, "REQUEST_DELAY_SECONDS", 0)
     monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
     yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%d/%m/%Y")
@@ -767,7 +782,7 @@ def test_faculty_retrieval_preserves_links_and_recent_published_dates_over_https
         ).encode()
         expected = {first: "Physics Seminar"}
 
-    server, _ = _start_stub_server(state, tls=True)
+    server, _ = _start_stub_server(state, tls_context=loopback_tls_context)
     base_url = state["base_url"]
     try:
         monkeypatch.setitem(config.SITES, site, {
@@ -793,7 +808,9 @@ def test_faculty_retrieval_preserves_links_and_recent_published_dates_over_https
         server.server_close()
 
 
-def test_mst_retrieval_keeps_form_state_and_fetches_the_second_listing_page(tmp_path, monkeypatch):
+def test_mst_retrieval_keeps_form_state_and_fetches_the_second_listing_page(
+    tmp_path, monkeypatch, loopback_tls_context,
+):
     monkeypatch.syspath_prepend(str(PIPELINE_DIR))
     from retrieval import cli, config
 
@@ -812,10 +829,9 @@ def test_mst_retrieval_keeps_form_state_and_fetches_the_second_listing_page(tmp_
             "/job1.html": post.encode(), "/job2.html": post.replace("Thực tập", "Việc làm").encode(),
         },
     }
-    server, _ = _start_stub_server(state, tls=True)
+    server, _ = _start_stub_server(state, tls_context=loopback_tls_context)
     base_url = state["base_url"]
     try:
-        monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(Path(__file__).with_name("fixtures") / "loopback-cert.test-fixture"))
         monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
         monkeypatch.setattr(config, "REQUEST_DELAY_SECONDS", 0)
         monkeypatch.setitem(config.SITES, "mst", {**config.SITES["mst"], "base_url": base_url, "delay_seconds": 0})

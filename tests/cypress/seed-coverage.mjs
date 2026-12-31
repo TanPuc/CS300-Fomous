@@ -20,5 +20,5 @@ process.on("exit", () => {
 });
 
 const compiledSeed = compileFunction(outputText, ["exports", "require", "module", "__filename", "__dirname"], { filename: file });
-const module = { exports: {} };
-compiledSeed(module.exports, createRequire(seed), module, file, dirname(file));
+const seedModule = { exports: {} };
+compiledSeed(seedModule.exports, createRequire(seed), seedModule, file, dirname(file));
