@@ -510,9 +510,11 @@ describe("Organizer event management and administrator moderation", () => {
     cy.location("pathname").should("equal", "/organizer");
     cy.contains('[role="status"]', "Event deleted.").should("be.visible");
     cy.request({ url: `/api/events/${fixture.upcoming.slug}`, failOnStatusCode: false }).its("status").should("equal", 404);
-    signIn(fixture.admin);
-    cy.request(`/api/admin/event-audit-logs?search=${encodeURIComponent(fixture.upcoming.title)}&action=soft_deleted`)
-      .its("body.items.0").should("include", { reason, eventId: fixture.upcoming.id });
+    cy.task("readDeletedEventAudit", { search: fixture.upcoming.title, session: fixture.admin.session }, { log: false })
+      .should((response) => {
+        expect(response).to.have.property("status", 200);
+        expect(response).to.have.nested.property("body.items[0]").that.includes({ reason, eventId: fixture.upcoming.id });
+      });
   });
 
   it("UC16-UI01 cancels an event announcement with confirmation and notifies registrants", () => {

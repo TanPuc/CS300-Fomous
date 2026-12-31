@@ -37,6 +37,16 @@ export default defineConfig({
         mintAdminTestSession,
         prepareCalendarRegistrationFixtures,
         tagSystemEventDrl,
+        async readDeletedEventAudit({ search, session }: { search: string; session: string }) {
+          // Keep the audit request independent of the organizer's browser cookies.
+          const url = new URL("/api/admin/event-audit-logs", config.baseUrl ?? undefined);
+          url.search = new URLSearchParams({ search, action: "soft_deleted" }).toString();
+          const response = await fetch(url, {
+            headers: { Cookie: `__session=${session}` },
+            redirect: "error",
+          });
+          return { status: response.status, body: await response.json() };
+        },
       });
       const coverageFile = process.env.FOMOUS_CYPRESS_COVERAGE_FILE;
       if (coverageFile) {
